@@ -1,0 +1,61 @@
+# ResolveIQ — single-image app + PostgreSQL.
+#
+#   cp .env.example .env                     # fill in GEMINI_API_KEY / SECRET_KEY
+#   docker compose up --build
+#   open http://localhost:8000
+#
+# The app serves the compiled React SPA and the API on one origin. ChromaDB runs
+# embedded inside the container; durable state lives in the named volumes.
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: resolveiq:local
+    ports:
+      - "${APP_PORT:-8000}:8000"
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-production}
+      DEBUG: "false"
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      SECRET_KEY: ${SECRET_KEY:-change-me-before-deploying}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:8000}
+      DATABASE_URL: postgresql+psycopg://resolveiq:${POSTGRES_PASSWORD:-resolveiq}@db:5432/resolveiq
+      SQL_ECHO: "false"
+      SEED_DEMO_USERS: ${SEED_DEMO_USERS:-true}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-ResolveIQ!2026}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-gemini-2.5-flash}
+      ALLOW_DETERMINISTIC_FALLBACK: ${ALLOW_DETERMINISTIC_FALLBACK:-true}
+      ENABLE_LIVE_NETWORK: ${ENABLE_LIVE_NETWORK:-true}
+      ALLOWLISTED_HOSTS: ${ALLOWLISTED_HOSTS:-httpbin.org,api.github.com,status.github.com,example.com}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      GITHUB_REPO: ${GITHUB_REPO:-}
+      RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-240}
+      EVALUATION_ENABLED: ${EVALUATION_ENABLED:-true}
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - resolveiq-data:/app/backend/data
+    restart: unless-stopped
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: resolveiq
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-resolveiq}
+      POSTGRES_DB: resolveiq
+    volumes:
+      - resolveiq-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U resolveiq -d resolveiq"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  resolveiq-data:
+  resolveiq-db:

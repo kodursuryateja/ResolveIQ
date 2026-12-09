@@ -1,0 +1,200 @@
+"""ResolveIQ API entrypoint."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import time
+import uuid
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from .config import settings
+from .routers import approvals, audit, auth, evaluations, integrations, investigations, knowledge, system
+from .seed import bootstrap
+from .security import rate_limiter
+
+logging.basicConfig(
+    level=getattr(logging, settings.log_level.upper(), logging.INFO),
+    format="%(asctime)s %(levelname)s %(name)s :: %(message)s",
+)
+logger = logging.getLogger("resolveiq")
+
+_PLACEHOLDER_SECRETS = {
+    "dev-only-insecure-secret-change-me",
+    "change-me-before-deploying",
+    "change-me-to-a-long-random-string",
+}
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    logger.info("starting %s (env=%s, llm_configured=%s)", settings.app_name, settings.environment,
+                settings.llm_configured)
+    if settings.is_production and (
+        settings.secret_key in _PLACEHOLDER_SECRETS or len(settings.secret_key) < 32
+    ):
+        logger.warning(
+            "SECRET_KEY is a placeholder or too short. Generate a unique value before "
+            "exposing this deployment: python -c \"import secrets; print(secrets.token_urlsafe(48))\""
+        )
+    bootstrap()
+    yield
+    # Graceful shutdown: give in-flight workflows a bounded window to checkpoint.
+    from .agents.workflow import active_count
+
+    for _ in range(20):
+        if active_count() == 0:
+            break
+        await asyncio.sleep(0.25)
+    logger.info("shutting down %s (active workflows=%s)", settings.app_name, active_count())
+
+
+app = FastAPI(
+    title="ResolveIQ API",
+    description=(
+        "Agentic AI for enterprise IT incident investigation and resolution. "
+        "Stateful LangGraph workflow with enterprise RAG, real external tools, "
+        "human-in-the-loop approval, claim verification and measured evaluation."
+    ),
+    version=system.VERSION,
+    lifespan=lifespan,
+    docs_url="/api/docs",
+    redoc_url="/api/redoc",
+    openapi_url="/api/openapi.json",
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origins,
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "Accept", "Last-Event-ID"],
+    expose_headers=["X-Request-ID"],
+)
+
+
+@app.middleware("http")
+async def observability_middleware(request: Request, call_next):
+    request_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex[:12]
+    started = time.perf_counter()
+    path = request.url.path
+
+    # Coarse global rate limit (auth endpoints have their own stricter limit).
+    client_ip = request.client.host if request.client else "unknown"
+    if path.startswith("/api") and not path.startswith("/api/health") and not path.startswith("/api/ready"):
+        if not rate_limiter.allow(f"http:{client_ip}"):
+            return JSONResponse(
+                status_code=429,
+                content={"error": {"code": "rate_limited", "message": "Too many requests. Slow down."},
+                         "request_id": request_id},
+            )
+
+    response = await call_next(request)
+    duration = int((time.perf_counter() - started) * 1000)
+    response.headers["X-Request-ID"] = request_id
+    response.headers["X-Response-Time-ms"] = str(duration)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    if path.startswith("/api"):
+        logger.info("%s %s -> %s in %sms", request.method, path, response.status_code, duration)
+    return response
+
+
+@app.exception_handler(StarletteHTTPException)
+async def http_exception_handler(request: Request, exc: StarletteHTTPException):
+    detail = exc.detail
+    if isinstance(detail, dict):
+        message = detail.get("message", "Request failed")
+        extra = detail
+    else:
+        message = str(detail)
+        extra = None
+    payload = {
+        "error": {
+            "code": f"http_{exc.status_code}",
+            "message": message,
+        },
+        "request_id": request.headers.get("X-Request-ID"),
+    }
+    if extra:
+        payload["error"]["detail"] = extra
+    return JSONResponse(status_code=exc.status_code, content=payload, headers=exc.headers)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    return JSONResponse(
+        status_code=422,
+        content={
+            "error": {
+                "code": "validation_error",
+                "message": "The request payload is invalid.",
+                "fields": [
+                    {"loc": ".".join(str(p) for p in e.get("loc", [])), "msg": e.get("msg")}
+                    for e in exc.errors()[:10]
+                ],
+            },
+            "request_id": request.headers.get("X-Request-ID"),
+        },
+    )
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception):
+    logger.exception("unhandled error on %s", request.url.path)
+    return JSONResponse(
+        status_code=500,
+        content={
+            "error": {
+                "code": "internal_error",
+                "message": "An internal error occurred. The operation may be retried safely.",
+            },
+            "request_id": request.headers.get("X-Request-ID"),
+        },
+    )
+
+
+api = settings.api_prefix
+app.include_router(system.router, prefix=api)
+app.include_router(auth.router, prefix=api)
+app.include_router(investigations.router, prefix=api)
+app.include_router(approvals.router, prefix=api)
+app.include_router(knowledge.router, prefix=api)
+app.include_router(evaluations.router, prefix=api)
+app.include_router(audit.router, prefix=api)
+app.include_router(integrations.router, prefix=api)
+
+class SPAStaticFiles(StaticFiles):
+    """Serve the React build with client-side routing fallback.
+
+    Real asset requests keep their honest 404; only extension-less paths fall
+    back to ``index.html`` so a hard refresh on ``/investigations/:id`` works.
+    """
+
+    async def get_response(self, path: str, scope):
+        request_path = str(scope.get("path", ""))
+        is_api = request_path == "/api" or request_path.startswith("/api/")
+        try:
+            response = await super().get_response(path, scope)
+        except StarletteHTTPException as exc:
+            if exc.status_code == 404 and "." not in Path(path).name and not is_api:
+                return await super().get_response("index.html", scope)
+            raise
+        if response.status_code == 404 and "." not in Path(path).name and not is_api:
+            return await super().get_response("index.html", scope)
+        return response
+
+
+# Serve the built frontend when it exists (single-image deployment).
+_dist = Path(__file__).resolve().parent.parent.parent / "frontend" / "dist"
+if _dist.exists():
+    app.mount("/", SPAStaticFiles(directory=str(_dist), html=True), name="frontend")

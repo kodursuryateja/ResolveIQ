@@ -1,0 +1,394 @@
+"""Pydantic request/response contracts for the public API."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+SEVERITIES = ("critical", "high", "medium", "low", "unknown")
+
+
+# --------------------------------------------------------------------------- #
+# Auth
+# --------------------------------------------------------------------------- #
+class LoginRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=255)
+    password: str = Field(min_length=1, max_length=200)
+
+
+class UserOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    email: str
+    name: str
+    role: str
+    is_active: bool
+
+
+class TokenResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    expires_at: int
+    user: UserOut
+    permissions: list[str]
+
+
+# --------------------------------------------------------------------------- #
+# Investigations
+# --------------------------------------------------------------------------- #
+class InvestigationCreate(BaseModel):
+    request: str = Field(min_length=12, max_length=4000)
+    business_context: str | None = Field(default=None, max_length=2000)
+    affected_services: list[str] = Field(default_factory=list, max_length=12)
+
+    @field_validator("request")
+    @classmethod
+    def _not_blank(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("Business request cannot be blank")
+        return v.strip()
+
+    @field_validator("affected_services")
+    @classmethod
+    def _clean_services(cls, v: list[str]) -> list[str]:
+        cleaned = []
+        for s in v:
+            s = s.strip()[:80]
+            if s and s not in cleaned:
+                cleaned.append(s)
+        return cleaned
+
+
+class InvestigationSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    incident_key: str
+    title: str
+    status: str
+    severity: str
+    incident_type: str
+    business_impact: str | None
+    affected_services: list[str]
+    resolution_status: str
+    mode: str
+    replans: int
+    steps: int
+    llm_calls: int
+    tokens_used: int
+    latency_ms: int | None
+    created_at: datetime
+    completed_at: datetime | None
+    created_by_name: str | None = None
+
+
+class InvestigationDetail(InvestigationSummary):
+    request: str
+    business_context: str | None
+    business_objective: str | None
+    interpretation: dict
+    plan: list
+    hypotheses: list
+    resolution: dict
+    claims: list
+    verification: dict
+    report: dict
+    evaluation: dict
+    error: dict | None
+    provided_services: list
+    pending_approval_id: str | None = None
+
+
+class WorkflowEventOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    seq: int
+    ts: datetime
+    type: str
+    agent: str | None
+    title: str
+    detail: str | None
+    level: str
+    data: dict
+
+
+class ToolInvocationOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    investigation_id: str | None
+    phase: str
+    tool_name: str
+    args: dict
+    output: dict
+    status: str
+    risk: str
+    permission: str
+    is_demo: bool
+    attempts: int
+    latency_ms: int | None
+    error: str | None
+    created_at: datetime
+
+
+class TimelineResponse(BaseModel):
+    investigation: InvestigationDetail
+    events: list[WorkflowEventOut]
+    tool_invocations: list[ToolInvocationOut]
+    approval: "ApprovalOut | None" = None
+    execution: "ExecutionOut | None" = None
+
+
+class CancelResponse(BaseModel):
+    id: str
+    status: str
+    message: str
+
+
+class ResumeResponse(BaseModel):
+    id: str
+    status: str
+    message: str
+
+
+# --------------------------------------------------------------------------- #
+# Approvals
+# --------------------------------------------------------------------------- #
+class ApprovalDecision(BaseModel):
+    decision: Literal["approve", "reject", "request_changes"]
+    note: str | None = Field(default=None, max_length=1200)
+    modification_request: str | None = Field(default=None, max_length=1200)
+    expected_params_hash: str | None = Field(
+        default=None,
+        description="Optimistic-concurrency guard: approval is refused if the action changed.",
+    )
+
+    @field_validator("note", "modification_request")
+    @classmethod
+    def _strip(cls, v: str | None) -> str | None:
+        return v.strip() if v and v.strip() else None
+
+
+class ApprovalOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    investigation_id: str
+    incident_key: str | None = None
+    action_key: str
+    action_type: str
+    tool_name: str
+    target: str
+    reason: str
+    evidence: list
+    risk: str
+    expected_outcome: str
+    side_effects: str
+    rollback: str
+    params: dict
+    params_hash: str
+    status: str
+    requested_at: datetime
+    decided_at: datetime | None
+    decided_by_name: str | None
+    decision_note: str | None
+    modification_request: str | None
+    can_decide: bool = False
+
+
+class ExecutionOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    investigation_id: str
+    approval_id: str
+    tool_name: str
+    params: dict
+    status: str
+    response: dict
+    verification: dict
+    is_demo: bool
+    latency_ms: int | None
+    error: str | None
+    created_at: datetime
+
+
+# --------------------------------------------------------------------------- #
+# Knowledge
+# --------------------------------------------------------------------------- #
+class DocumentOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    title: str
+    category: str
+    filename: str
+    mime: str
+    size_bytes: int
+    status: str
+    chunk_count: int
+    is_seed: bool
+    is_fictional: bool
+    error: str | None
+    created_at: datetime
+
+
+class DocumentPreview(DocumentOut):
+    text_preview: str
+    chunks: list[dict] = Field(default_factory=list)
+
+
+class KnowledgeSearchRequest(BaseModel):
+    query: str = Field(min_length=2, max_length=500)
+    top_k: int = Field(default=5, ge=1, le=12)
+    category: str | None = None
+    document_id: str | None = None
+
+
+class KnowledgeHit(BaseModel):
+    chunk_id: str
+    document_id: str
+    document_title: str
+    category: str
+    chunk_index: int
+    text: str
+    score: float
+    is_fictional: bool
+    citation: str
+
+
+class KnowledgeSearchResponse(BaseModel):
+    query: str
+    hits: list[KnowledgeHit]
+    took_ms: int
+    backend: str
+
+
+class UploadResponse(BaseModel):
+    document: DocumentOut
+    message: str
+
+
+# --------------------------------------------------------------------------- #
+# Evaluation
+# --------------------------------------------------------------------------- #
+class EvaluationRunOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    started_at: datetime
+    finished_at: datetime | None
+    status: str
+    mode: str
+    dataset_version: str
+    summary: dict
+    error: str | None
+
+
+class EvaluationResultOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    case_id: str
+    scenario: str
+    category: str
+    expected: dict
+    actual: dict
+    passed: bool
+    checks: list
+    metrics: dict
+    latency_ms: int | None
+    error: str | None
+
+
+class EvaluationRunDetail(EvaluationRunOut):
+    results: list[EvaluationResultOut] = Field(default_factory=list)
+
+
+class EvaluationStartResponse(BaseModel):
+    run_id: str
+    status: str
+    message: str
+
+
+# --------------------------------------------------------------------------- #
+# Audit & integrations
+# --------------------------------------------------------------------------- #
+class AuditLogOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    ts: datetime
+    actor: str
+    actor_role: str
+    action: str
+    resource_type: str
+    resource_id: str
+    outcome: str
+    detail: str
+    ip: str | None
+    meta: dict
+
+
+class IntegrationOut(BaseModel):
+    name: str
+    label: str
+    status: str  # live | demo | not_configured | error
+    configured: bool
+    detail: str
+    checked_at: datetime | None = None
+    latency_ms: int | None = None
+    capabilities: list[str] = Field(default_factory=list)
+
+
+class IntegrationStatusResponse(BaseModel):
+    integrations: list[IntegrationOut]
+    llm_model: str
+    llm_configured: bool
+    mode: str
+
+
+class SettingsOut(BaseModel):
+    environment: str
+    llm_model: str
+    llm_configured: bool
+    llm_fallback_model: str
+    embedding_model: str
+    max_workflow_steps: int
+    max_replans: int
+    llm_max_calls_per_investigation: int
+    llm_token_budget_per_investigation: int
+    tool_timeout_seconds: float
+    retrieval_top_k: int
+    allowlisted_hosts: list[str]
+    github_repo: str | None
+    github_configured: bool
+    live_network_enabled: bool
+    demo_users_enabled: bool
+    roles: list[str]
+    role_permissions: dict[str, list[str]]
+    risk_matrix: dict[str, list[str]]
+    version: str
+
+
+class HealthResponse(BaseModel):
+    status: str
+    version: str
+    database: str
+    llm_configured: bool
+    knowledge_backend: str
+    active_workflows: int
+
+
+class ReadinessResponse(BaseModel):
+    ready: bool
+    checks: dict[str, str]
+
+
+class PaginatedInvestigations(BaseModel):
+    items: list[InvestigationSummary]
+    total: int
+    page: int
+    page_size: int
+
+
+class MessageResponse(BaseModel):
+    message: str
+    detail: dict[str, Any] | None = None
+
+
+TimelineResponse.model_rebuild()

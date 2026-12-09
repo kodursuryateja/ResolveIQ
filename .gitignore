@@ -1,0 +1,44 @@
+# ---- secrets & local environment ----
+.env
+.env.*
+!.env.example
+!backend/.env.example
+
+# ---- python ----
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+.mypy_cache/
+.ruff_cache/
+
+# ---- local data (SQLite DB, Chroma index, checkpoints, uploads) ----
+backend/data/
+data/
+*.db
+*.sqlite
+*.sqlite3
+chroma/
+
+# ---- node / frontend ----
+node_modules/
+frontend/dist/
+dist/
+.vite/
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo
+
+# ---- logs ----
+*.log
+logs/
+
+# ---- os / editors ----
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp

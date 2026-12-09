@@ -1,0 +1,131 @@
+"""ResolveIQ application configuration.
+
+All values are environment-driven so the same image runs locally (SQLite) and in
+production (PostgreSQL).  Secrets are never exposed through the API; see
+``app.routers.integrations`` for the redacted status view.
+"""
+
+from __future__ import annotations
+
+import os
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+DATA_DIR = Path(os.getenv("RESOLVEIQ_DATA_DIR", BASE_DIR / "data")).resolve()
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=str(BASE_DIR / ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+        case_sensitive=False,
+    )
+
+    # ---- application ----
+    app_name: str = "ResolveIQ"
+    environment: str = "development"
+    debug: bool = True
+    api_prefix: str = "/api"
+    log_level: str = "INFO"
+
+    # ---- security ----
+    secret_key: str = "dev-only-insecure-secret-change-me"
+    jwt_algorithm: str = "HS256"
+    access_token_ttl_minutes: int = 720
+    allowed_origins: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:8080"
+    rate_limit_per_minute: int = 240
+    seed_demo_users: bool = True
+    # Demo passwords are printed once at startup in development only.
+    demo_password: str = "ResolveIQ!2026"
+
+    # ---- database ----
+    database_url: str = f"sqlite:///{(DATA_DIR / 'resolveiq.db').as_posix()}"
+    sql_echo: bool = False
+
+    # ---- LLM (Google Gemini) ----
+    gemini_api_key: str = ""
+    llm_model: str = "gemini-2.5-flash"
+    llm_fallback_model: str = "gemini-2.5-flash-lite"
+    llm_embedding_model: str = "gemini-embedding-001"
+    llm_temperature: float = 0.2
+    llm_max_output_tokens: int = 4096
+    llm_timeout_seconds: float = 60.0
+    llm_max_retries: int = 2
+    # Hard budget per investigation: no unbounded model spending.
+    llm_max_calls_per_investigation: int = 26
+    llm_token_budget_per_investigation: int = 160_000
+    # Offline mode is opt-in and every artefact it produces is labelled
+    # "deterministic-fallback" so it can never be mistaken for model output.
+    allow_deterministic_fallback: bool = True
+
+    # ---- agent workflow ----
+    max_workflow_steps: int = 40
+    max_replans: int = 2
+    max_tool_retries: int = 2
+    tool_timeout_seconds: float = 12.0
+    workflow_thread_prefix: str = "resolveiq"
+
+    # ---- RAG ----
+    chroma_dir: str = str(DATA_DIR / "chroma")
+    knowledge_collection: str = "enterprise_knowledge"
+    chunk_size: int = 900
+    chunk_overlap: int = 140
+    retrieval_top_k: int = 5
+    retrieval_min_score: float = 0.12
+    max_upload_bytes: int = 8 * 1024 * 1024
+    allowed_upload_types: str = ".pdf,.txt,.md,.markdown,.docx"
+
+    # ---- external tools ----
+    # Only these hosts may ever be probed by the HTTP health tool (SSRF guard).
+    allowlisted_hosts: str = (
+        "httpbin.org,api.github.com,www.google.com,status.github.com,example.com,"
+        "localhost,127.0.0.1"
+    )
+    github_token: str = ""
+    github_repo: str = ""  # owner/repo
+    github_api_base: str = "https://api.github.com"
+    enable_live_network: bool = True
+    default_probe_url: str = "https://httpbin.org/status/200"
+
+    # ---- workflow checkpoints ----
+    checkpoint_db: str = str(DATA_DIR / "checkpoints.sqlite")
+
+    # ---- evaluation ----
+    evaluation_enabled: bool = True
+
+    @property
+    def cors_origins(self) -> list[str]:
+        return [o.strip() for o in self.allowed_origins.split(",") if o.strip()]
+
+    @property
+    def allowed_hosts(self) -> list[str]:
+        return [h.strip().lower() for h in self.allowlisted_hosts.split(",") if h.strip()]
+
+    @property
+    def allowed_suffixes(self) -> set[str]:
+        return {s.strip().lower() for s in self.allowed_upload_types.split(",") if s.strip()}
+
+    @property
+    def github_configured(self) -> bool:
+        return bool(self.github_token and self.github_repo and "/" in self.github_repo)
+
+    @property
+    def llm_configured(self) -> bool:
+        return bool(self.gemini_api_key)
+
+    @property
+    def is_production(self) -> bool:
+        return self.environment.lower() in {"production", "prod"}
+
+
+@lru_cache
+def get_settings() -> Settings:
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    return Settings()
+
+
+settings = get_settings()

@@ -1,0 +1,23 @@
+# --- ResolveIQ backend runtime ---
+fastapi==0.118.0
+uvicorn[standard]==0.37.0
+sqlalchemy==2.0.43
+psycopg[binary]==3.2.9
+pydantic==2.11.9
+pydantic-settings==2.11.0
+python-multipart==0.0.20
+httpx==0.28.1
+PyJWT==2.10.1
+tenacity==9.1.2
+# --- Agentic orchestration ---
+langgraph==0.6.8
+langgraph-checkpoint-sqlite==2.0.11
+# Pinned explicitly: langgraph requires >=3.5.0 and the resolver otherwise
+# backtracks on slim Linux images.
+xxhash==4.1.0
+# --- LLM provider ---
+google-genai==1.38.0
+# --- Enterprise knowledge ---
+chromadb==1.1.1
+pypdf==6.1.1
+python-docx==1.2.0

@@ -1,0 +1,139 @@
+"""Health, readiness, settings and tool registry introspection."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends
+from sqlalchemy import func, select, text
+from sqlalchemy.orm import Session
+
+from ..agents.workflow import active_count
+from ..config import settings
+from ..db import get_db
+from ..knowledge.service import stats as knowledge_stats
+from ..models import Investigation, User
+from ..schemas import HealthResponse, ReadinessResponse, SettingsOut
+from ..security import RISK_APPROVAL_MATRIX, ROLE_PERMISSIONS, ROLES, require
+from ..seed import demo_credentials
+from ..tools import registry
+
+VERSION = "1.0.0"
+router = APIRouter(tags=["System"])
+
+
+@router.get("/health", response_model=HealthResponse)
+def health(db: Session = Depends(get_db)):
+    db_ok = "ok"
+    try:
+        db.execute(text("SELECT 1"))
+    except Exception as exc:  # noqa: BLE001
+        db_ok = f"error: {str(exc)[:120]}"
+    try:
+        kb_backend = knowledge_stats(db)["backend"]
+    except Exception:  # noqa: BLE001
+        kb_backend = "unavailable"
+    return HealthResponse(
+        status="ok" if db_ok == "ok" else "degraded",
+        version=VERSION,
+        database=db_ok,
+        llm_configured=settings.llm_configured,
+        knowledge_backend=kb_backend,
+        active_workflows=active_count(),
+    )
+
+
+@router.get("/ready", response_model=ReadinessResponse)
+def ready(db: Session = Depends(get_db)):
+    checks = {}
+    ok = True
+    try:
+        db.execute(text("SELECT 1"))
+        checks["database"] = "ok"
+    except Exception as exc:  # noqa: BLE001
+        checks["database"] = f"error: {str(exc)[:80]}"
+        ok = False
+    try:
+        s = knowledge_stats(db)
+        checks["knowledge_index"] = "ok" if s["documents"] > 0 else "empty"
+        if s["documents"] == 0:
+            ok = False
+    except Exception as exc:  # noqa: BLE001
+        checks["knowledge_index"] = f"error: {str(exc)[:80]}"
+        ok = False
+    checks["llm"] = "configured" if settings.llm_configured else "not_configured (deterministic fallback)"
+    checks["tools"] = f"{len(registry.names())} registered"
+    return ReadinessResponse(ready=ok, checks=checks)
+
+
+@router.get("/settings", response_model=SettingsOut)
+def get_settings_view(
+    db: Session = Depends(get_db),
+    user: User = Depends(require("settings:read")),
+):
+    return SettingsOut(
+        environment=settings.environment,
+        llm_model=settings.llm_model,
+        llm_configured=settings.llm_configured,
+        llm_fallback_model=settings.llm_fallback_model,
+        embedding_model=settings.llm_embedding_model,
+        max_workflow_steps=settings.max_workflow_steps,
+        max_replans=settings.max_replans,
+        llm_max_calls_per_investigation=settings.llm_max_calls_per_investigation,
+        llm_token_budget_per_investigation=settings.llm_token_budget_per_investigation,
+        tool_timeout_seconds=settings.tool_timeout_seconds,
+        retrieval_top_k=settings.retrieval_top_k,
+        allowlisted_hosts=settings.allowed_hosts,
+        github_repo=settings.github_repo or None,
+        github_configured=settings.github_configured,
+        live_network_enabled=settings.enable_live_network,
+        demo_users_enabled=bool(demo_credentials()),
+        roles=list(ROLES),
+        role_permissions={role: sorted(perms) for role, perms in ROLE_PERMISSIONS.items()},
+        risk_matrix={risk: sorted(roles) for risk, roles in RISK_APPROVAL_MATRIX.items()},
+        version=VERSION,
+    )
+
+
+@router.get("/tools")
+def list_tools(user: User = Depends(require("settings:read"))):
+    """Public-safe view of the allowlisted tool registry (no credentials)."""
+    return {"tools": registry.describe()}
+
+
+@router.get("/stats/overview")
+def overview(
+    db: Session = Depends(get_db),
+    user: User = Depends(require("investigation:read")),
+):
+    total = db.scalar(select(func.count(Investigation.id))) or 0
+    by_status = {}
+    for status, count in db.execute(
+        select(Investigation.status, func.count(Investigation.id)).group_by(Investigation.status)
+    ).all():
+        by_status[status] = int(count)
+    by_severity = {}
+    for severity, count in db.execute(
+        select(Investigation.severity, func.count(Investigation.id)).group_by(Investigation.severity)
+    ).all():
+        by_severity[severity] = int(count)
+    verified = db.scalar(
+        select(func.count(Investigation.id)).where(
+            Investigation.resolution_status == "resolved_verified"
+        )
+    ) or 0
+    completed = db.scalar(
+        select(func.count(Investigation.id)).where(
+            Investigation.status.in_(["completed", "partially_completed", "rejected", "failed"])
+        )
+    ) or 0
+    latency = db.scalar(
+        select(func.avg(Investigation.latency_ms)).where(Investigation.latency_ms.isnot(None))
+    )
+    return {
+        "total": int(total),
+        "by_status": by_status,
+        "by_severity": by_severity,
+        "verified_resolutions": int(verified),
+        "verified_resolution_rate": round(verified / completed, 4) if completed else None,
+        "mean_latency_ms": int(latency) if latency else None,
+        "active_workflows": active_count(),
+    }
