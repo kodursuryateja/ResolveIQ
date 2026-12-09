@@ -127,7 +127,7 @@ path that CI and normal networks use; it is not modified for this workaround.
 
 ## Phase gate
 
-Phase 1 is complete and committed locally. Per the working agreement, no Phase 2
+Phase 1 is complete and committed locally (`e772212`). Per the working agreement, no Phase 2
 changes will be made until the user:
 
 1. provides a Gemini API key (or confirms deterministic-only operation), and
