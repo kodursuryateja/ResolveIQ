@@ -76,6 +76,9 @@ def set_status(
     level: str = "info",
     commit: bool = True,
 ) -> None:
+    if investigation.status == "cancelled" and status != "cancelled":
+        # Cancellation is terminal: an in-flight node must not overwrite it.
+        return
     investigation.status = status
     emit(
         db,

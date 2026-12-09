@@ -28,6 +28,12 @@ from ..schemas import (
     UploadResponse,
 )
 from ..security import get_current_user, rate_limiter, require
+from ..services.access import (
+    can_access_document,
+    document_query_for,
+    require_org,
+    role_of,
+)
 from ..services.audit import audit
 
 router = APIRouter(prefix="/knowledge", tags=["Enterprise knowledge"])
@@ -39,7 +45,7 @@ def list_documents(
     user: User = Depends(require("knowledge:read")),
     category: str | None = None,
 ):
-    stmt = select(KnowledgeDocument).order_by(KnowledgeDocument.created_at.desc())
+    stmt = document_query_for(user, db).order_by(KnowledgeDocument.created_at.desc())
     if category:
         stmt = stmt.where(KnowledgeDocument.category == category)
     return [DocumentOut.model_validate(d) for d in db.scalars(stmt).all()]
@@ -60,7 +66,7 @@ def preview_document(
     user: User = Depends(require("knowledge:read")),
 ):
     doc = get_document(db, document_id)
-    if doc is None:
+    if doc is None or not can_access_document(user, doc):
         raise HTTPException(status_code=404, detail="Document not found")
     chunks = db.scalars(
         select(KnowledgeChunk)
@@ -84,11 +90,13 @@ async def upload_document(
     file: UploadFile = File(...),
     title: str | None = Form(default=None),
     category: str = Form(default="general"),
+    visibility: str = Form(default="org"),
     db: Session = Depends(get_db),
     user: User = Depends(require("knowledge:write")),
 ):
     if not rate_limiter.allow(f"upload:{user.id}"):
         raise HTTPException(status_code=429, detail="Upload rate limit reached")
+    org_id = require_org(user)
     filename = file.filename or "upload.txt"
     suffix = "." + filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
     if suffix not in settings.allowed_suffixes:
@@ -111,6 +119,9 @@ async def upload_document(
             category=category,
             uploaded_by=user.id,
             is_fictional=False,
+            org_id=org_id,
+            visibility=visibility if visibility in {"public", "org", "restricted"} else "org",
+            allowed_roles=["admin", "responder", "approver"] if visibility == "restricted" else [],
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -139,7 +150,7 @@ def remove_document(
     user: User = Depends(require("knowledge:write")),
 ):
     doc = get_document(db, document_id)
-    if doc is None:
+    if doc is None or not can_access_document(user, doc):
         raise HTTPException(status_code=404, detail="Document not found")
     if doc.is_seed and user.role != "admin":
         raise HTTPException(
@@ -150,7 +161,7 @@ def remove_document(
     audit(
         db, actor=user.email, actor_role=user.role, action="knowledge.delete",
         resource_type="knowledge_document", resource_id=document_id, detail=title,
-        ip=request.client.host if request.client else None,
+        ip=request.client.host if request.client else None, org_id=user.org_id,
     )
     return MessageResponse(message=f"Deleted '{title}' and removed its vectors")
 
@@ -162,12 +173,12 @@ def reindex(
     user: User = Depends(require("knowledge:write")),
 ):
     doc = reindex_document(db, document_id)
-    if doc is None:
+    if doc is None or not can_access_document(user, doc):
         raise HTTPException(status_code=404, detail="Document not found")
     audit(
         db, actor=user.email, actor_role=user.role, action="knowledge.reindex",
         resource_type="knowledge_document", resource_id=document_id,
-        detail=f"status={doc.status} chunks={doc.chunk_count}",
+        detail=f"status={doc.status} chunks={doc.chunk_count}", org_id=user.org_id,
     )
     return DocumentOut.model_validate(doc)
 
@@ -182,7 +193,7 @@ def semantic_search(
         raise HTTPException(status_code=429, detail="Search rate limit reached")
     result = search(
         db, payload.query, top_k=payload.top_k, category=payload.category,
-        document_id=payload.document_id,
+        document_id=payload.document_id, org_id=user.org_id, role=role_of(user),
     )
     return KnowledgeSearchResponse(
         query=result["query"],
@@ -197,11 +208,11 @@ def reseed(
     db: Session = Depends(get_db),
     user: User = Depends(require("knowledge:write")),
 ):
-    if user.role not in {"admin", "responder"}:
-        raise HTTPException(status_code=403, detail="Only admin or responder may reseed the corpus")
+    if user.role not in {"admin"}:
+        raise HTTPException(status_code=403, detail="Only an administrator may reseed the shared corpus")
     result = seed_knowledge(db, force=True)
     audit(
         db, actor=user.email, actor_role=user.role, action="knowledge.reseed",
-        resource_type="knowledge_document", detail=str(result),
+        resource_type="knowledge_document", detail=str(result), org_id=user.org_id,
     )
     return MessageResponse(message="Fictional demonstration corpus re-indexed", detail=result)

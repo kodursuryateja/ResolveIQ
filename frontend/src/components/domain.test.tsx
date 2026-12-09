@@ -1,12 +1,26 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { ResolutionBadge, SeverityBadge, StatusBadge } from "./domain";
+import { LifecycleBadge, ResolutionBadge, RoleBadge, SeverityBadge, StatusBadge, roleLabel } from "./domain";
 import { EmptyState } from "./ui/primitives";
 
 describe("domain badges", () => {
   it("renders a workflow status label", () => {
     render(<StatusBadge status="awaiting_approval" />);
     expect(screen.getByText("Awaiting approval")).toBeInTheDocument();
+  });
+
+  it("renders the persisted lifecycle states", () => {
+    render(<LifecycleBadge status="awaiting_customer" />);
+    expect(screen.getByText("Awaiting customer")).toBeInTheDocument();
+    render(<LifecycleBadge status="escalated" />);
+    expect(screen.getByText("Escalated")).toBeInTheDocument();
+  });
+
+  it("renders the five product roles", () => {
+    render(<RoleBadge role="vendor" />);
+    expect(screen.getByText("Vendor")).toBeInTheDocument();
+    expect(roleLabel("customer")).toBe("Business user");
+    expect(roleLabel("approver")).toBe("Approver");
   });
 
   it("renders severity and never claims resolution for demo execution", () => {

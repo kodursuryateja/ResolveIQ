@@ -1,34 +1,57 @@
 import { expect, test, type Page } from "@playwright/test";
 
-const EMAIL = "admin@resolveiq.demo";
 const PASSWORD = "ResolveIQ!2026";
 
-async function signIn(page: Page) {
+async function signIn(page: Page, email = "admin@resolveiq.demo") {
   await page.goto("/login");
-  await page.getByLabel("Work email").fill(EMAIL);
+  await page.getByLabel("Work email").fill(email);
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: /Sign in/i }).click();
   await expect(page).toHaveURL(/\/$/, { timeout: 20_000 });
-  await expect(page.getByRole("link", { name: "Command Center" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Dashboard", exact: true })).toBeVisible();
 }
 
-test("all static views render for an authorised operator", async ({ page }) => {
+test("every role lands on its own dashboard with its own navigation", async ({ page }) => {
+  const roles: Array<[string, RegExp, string[]]> = [
+    ["admin@resolveiq.demo", /Northwind Retail control room/i, ["Users & roles", "Plan & usage", "Audit trail"]],
+    ["responder@resolveiq.demo", /Responder command centre/i, ["All requests", "Approval queue", "Evaluation lab"]],
+    ["approver@resolveiq.demo", /Approval desk/i, ["Approval queue", "All requests", "Audit trail"]],
+    ["customer@resolveiq.demo", /Hello, Tom/i, ["Raise a request", "My requests"]],
+    ["vendor@resolveiq.demo", /Acme Cloud Services/i, ["Assigned work", "Knowledge base"]],
+  ];
+
+  for (const [email, heading, links] of roles) {
+    await signIn(page, email);
+    await expect(page.getByRole("heading", { name: heading })).toBeVisible({ timeout: 20_000 });
+    for (const link of links) {
+      await expect(page.getByRole("link", { name: link, exact: true }).first()).toBeVisible();
+    }
+    // Every session is revocable; clearing state between roles keeps the checks honest.
+    await page.evaluate(() => window.localStorage.clear());
+  }
+});
+
+test("all static views render for an authorised administrator", async ({ page }) => {
   await signIn(page);
 
-  const views: Array<[string, string]> = [
-    ["/", /Good (morning|afternoon|evening)/i],
+  const views: Array<[string, string | RegExp]> = [
+    ["/", /Northwind Retail control room/i],
     ["/investigations/new", "Describe the problem in business language"],
     ["/approvals", "Human-in-the-loop decisions"],
-    ["/incidents", "Investigation archive"],
+    ["/incidents", "Service request register"],
     ["/knowledge", "Enterprise retrieval corpus"],
     ["/evaluation", "Measured agent quality"],
     ["/audit", "Immutable operational record"],
     ["/settings", "System configuration"],
+    ["/admin", "Organisation console"],
+    ["/billing", "Billing (demonstration)"],
+    ["/notifications", "Your in-app inbox"],
+    ["/profile", "Profile details"],
   ];
 
   for (const [path, heading] of views) {
     await page.goto(path);
-    await expect(page.getByRole("heading", { name: heading })).toBeVisible();
+    await expect(page.getByRole("heading", { name: heading }).first()).toBeVisible();
   }
 
   // Unknown route renders the in-app 404 rather than a blank screen.
@@ -41,7 +64,9 @@ test("all static views render for an authorised operator", async ({ page }) => {
 });
 
 test("a real investigation pauses for approval and never claims a verified fix", async ({ page }) => {
-  await signIn(page);
+  // Separation of duties is enforced server-side, so a customer raises the
+  // request and an administrator (a different user) makes the decision.
+  await signIn(page, "customer@resolveiq.demo");
 
   await page.goto("/investigations/new");
   await page
@@ -55,6 +80,13 @@ test("a real investigation pauses for approval and never claims a verified fix",
   await page.getByRole("button", { name: /Launch investigation/i }).click();
 
   await expect(page).toHaveURL(/\/investigations\/[0-9a-f-]+$/i, { timeout: 20_000 });
+  const workspace = new URL(page.url()).pathname;
+
+  // Sign in as an administrator who did not raise the request.
+  await page.evaluate(() => window.localStorage.clear());
+  await page.goto("/login");
+  await signIn(page);
+  await page.goto(workspace);
 
   // The workflow calls real tools and RAG, then genuinely blocks on the gate.
   await expect(page.getByText("Human approval", { exact: true })).toBeVisible({ timeout: 90_000 });
@@ -73,4 +105,9 @@ test("a real investigation pauses for approval and never claims a verified fix",
     timeout: 90_000,
   });
   await expect(page.getByText(/DEMO ADAPTER/i).first()).toBeVisible();
+
+  // The persisted lifecycle and conversation tabs are available to the operator.
+  await expect(page.getByRole("button", { name: "Conversation" })).toBeVisible();
+  await page.getByRole("button", { name: "Conversation" }).click();
+  await expect(page.getByText("Tenant-scoped, in-app only.")).toBeVisible();
 });

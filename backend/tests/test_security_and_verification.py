@@ -26,8 +26,8 @@ def test_risk_approval_matrix_is_least_privilege():
     assert can_approve("approver", "high")
     assert can_approve("admin", "critical")
     assert not can_approve("responder", "high")
-    assert not can_approve("requester", "low")
-    assert not can_approve("viewer", "medium")
+    assert not can_approve("customer", "low")
+    assert not can_approve("vendor", "medium")
 
 
 @pytest.mark.parametrize(

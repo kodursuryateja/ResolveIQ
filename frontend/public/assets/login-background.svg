@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000" fill="none" role="img" aria-label="Abstract background">
+  <defs>
+    <linearGradient id="base" x1="0" y1="0" x2="1600" y2="1000" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#F8FAFC"/>
+      <stop offset="0.55" stop-color="#EDF4FC"/>
+      <stop offset="1" stop-color="#DCEAF7"/>
+    </linearGradient>
+    <radialGradient id="glowA" cx="0.22" cy="0.18" r="0.62">
+      <stop stop-color="#7EA5C7" stop-opacity="0.34"/>
+      <stop offset="1" stop-color="#7EA5C7" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowB" cx="0.82" cy="0.84" r="0.58">
+      <stop stop-color="#5E88AC" stop-opacity="0.28"/>
+      <stop offset="1" stop-color="#5E88AC" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="line" x1="0" y1="0" x2="1600" y2="1000" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#344054" stop-opacity="0.10"/>
+      <stop offset="1" stop-color="#344054" stop-opacity="0.03"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1600" height="1000" fill="url(#base)"/>
+  <rect width="1600" height="1000" fill="url(#glowA)"/>
+  <rect width="1600" height="1000" fill="url(#glowB)"/>
+
+  <g opacity="0.55" stroke="url(#line)">
+    <path d="M0 170H1600"/>
+    <path d="M0 340H1600"/>
+    <path d="M0 510H1600"/>
+    <path d="M0 680H1600"/>
+    <path d="M0 850H1600"/>
+    <path d="M160 0V1000"/>
+    <path d="M480 0V1000"/>
+    <path d="M800 0V1000"/>
+    <path d="M1120 0V1000"/>
+    <path d="M1440 0V1000"/>
+  </g>
+
+  <g opacity="0.5">
+    <circle cx="1290" cy="196" r="192" stroke="#7EA5C7" stroke-opacity="0.30"/>
+    <circle cx="1290" cy="196" r="128" stroke="#7EA5C7" stroke-opacity="0.22"/>
+    <circle cx="1290" cy="196" r="64" stroke="#5E88AC" stroke-opacity="0.18"/>
+  </g>
+
+  <g opacity="0.4">
+    <path d="M-80 760C240 612 424 860 748 726C1032 610 1180 780 1680 596" stroke="#7EA5C7" stroke-opacity="0.42" stroke-width="1.5"/>
+    <path d="M-80 836C240 688 424 936 748 802C1032 686 1180 856 1680 672" stroke="#5E88AC" stroke-opacity="0.28" stroke-width="1.5"/>
+    <path d="M-80 912C240 764 424 1012 748 878C1032 762 1180 932 1680 748" stroke="#344054" stroke-opacity="0.12" stroke-width="1.5"/>
+  </g>
+
+  <g opacity="0.34" fill="#344054">
+    <circle cx="320" cy="228" r="2.6"/>
+    <circle cx="520" cy="132" r="2.2"/>
+    <circle cx="678" cy="252" r="1.8"/>
+    <circle cx="1040" cy="704" r="2.4"/>
+    <circle cx="1184" cy="606" r="1.8"/>
+    <circle cx="1462" cy="486" r="2.2"/>
+  </g>
+</svg>

@@ -1331,7 +1331,10 @@ def rejected_node(state: AgentState) -> dict:
     with rt.db() as db:
         inv = _get_inv(db, inv_id)
         decision = state.get("decision") or {}
-        inv.status = "rejected"
+        # Do not mark the investigation terminal here: the report node runs next
+        # and commits both the report and the terminal status in one transaction.
+        # Marking it terminal early let a status poller fetch a report that did not
+        # exist yet, returning a spurious 409.
         inv.resolution_status = "unresolved"
         db.commit()
         emit(db, inv_id, type="rejected",

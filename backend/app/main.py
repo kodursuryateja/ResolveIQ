@@ -17,7 +17,19 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .config import settings
-from .routers import approvals, audit, auth, evaluations, integrations, investigations, knowledge, system
+from .routers import (
+    admin,
+    approvals,
+    audit,
+    auth,
+    billing,
+    evaluations,
+    integrations,
+    investigations,
+    knowledge,
+    notifications,
+    system,
+)
 from .seed import bootstrap
 from .security import rate_limiter
 
@@ -166,9 +178,12 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
 api = settings.api_prefix
 app.include_router(system.router, prefix=api)
 app.include_router(auth.router, prefix=api)
+app.include_router(admin.router, prefix=api)
 app.include_router(investigations.router, prefix=api)
 app.include_router(approvals.router, prefix=api)
 app.include_router(knowledge.router, prefix=api)
+app.include_router(notifications.router, prefix=api)
+app.include_router(billing.router, prefix=api)
 app.include_router(evaluations.router, prefix=api)
 app.include_router(audit.router, prefix=api)
 app.include_router(integrations.router, prefix=api)

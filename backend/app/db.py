@@ -67,4 +67,6 @@ def session_scope() -> Iterator[Session]:
 def init_db() -> None:
     from . import models  # noqa: F401  (register mappers)
 
-    Base.metadata.create_all(bind=engine)
+    from .migrations import migrate
+
+    migrate()

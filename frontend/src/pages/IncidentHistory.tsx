@@ -23,7 +23,7 @@ import {
   Select,
   Skeleton,
 } from "../components/ui/primitives";
-import { ResolutionBadge, SeverityBadge, StatusBadge } from "../components/domain";
+import { LifecycleBadge, ResolutionBadge, SeverityBadge, StatusBadge } from "../components/domain";
 import { useAuth } from "../lib/auth";
 import { api, ApiError } from "../lib/api";
 import { cn, duration, formatDate, percent, relativeTime } from "../lib/format";
@@ -47,7 +47,7 @@ const PAGE_SIZE = 15;
 
 export function IncidentHistoryPage() {
   const navigate = useNavigate();
-  const { has } = useAuth();
+  const { has, user } = useAuth();
   const [items, setItems] = useState<InvestigationSummary[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -99,13 +99,21 @@ export function IncidentHistoryPage() {
   return (
     <div className="mx-auto max-w-[1400px]">
       <PageHeader
-        eyebrow="Incident history"
-        title="Investigation archive"
-        description="Every investigation, its resolution state and the distinction between what was recommended, executed and independently verified."
+        eyebrow={user?.role === "customer" ? "My requests" : user?.role === "vendor" ? "Assigned work" : "Request queue"}
+        title={
+          user?.role === "customer" ? "My service requests" : user?.role === "vendor" ? "Requests assigned to your vendor" : "Service request register"
+        }
+        description={
+          user?.role === "customer"
+            ? "Only the requests you raised are listed. Open one to follow its lifecycle, read the report and respond to questions."
+            : user?.role === "vendor"
+              ? "Only requests explicitly assigned to your vendor account are returned — unassigned work and other vendors' jobs never appear."
+              : "Every request, its lifecycle state and the distinction between what was recommended, executed and independently verified."
+        }
         actions={
           has("investigation:create") ? (
             <Button size="sm" onClick={() => navigate("/investigations/new")}>
-              <Plus className="h-4 w-4" /> New investigation
+              <Plus className="h-4 w-4" /> New request
             </Button>
           ) : undefined
         }
@@ -199,12 +207,13 @@ export function IncidentHistoryPage() {
           />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[900px] text-left">
+            <table className="w-full min-w-[1120px] text-left">
               <thead>
                 <tr className="border-b border-border bg-ice/60 text-[10.5px] uppercase tracking-wide text-slate-500">
                   <th className="px-4 py-2.5 font-semibold">Incident</th>
                   <th className="px-4 py-2.5 font-semibold">Request</th>
-                  <th className="px-4 py-2.5 font-semibold">Status</th>
+                  <th className="px-4 py-2.5 font-semibold">Lifecycle</th>
+                  <th className="px-4 py-2.5 font-semibold">Workflow</th>
                   <th className="px-4 py-2.5 font-semibold">Severity</th>
                   <th className="px-4 py-2.5 font-semibold">Resolution</th>
                   <th className="px-4 py-2.5 font-semibold">Duration</th>
@@ -232,7 +241,11 @@ export function IncidentHistoryPage() {
                       <p className="mt-0.5 truncate text-[11px] text-slate-500">
                         {incident.affected_services?.join(", ") || "services pending"}
                       </p>
+                      <p className="mt-0.5 truncate text-[10.5px] text-slate-400">
+                        {incident.assigned_to_name ?? incident.assigned_vendor_name ?? "Unassigned"} · {incident.priority} priority
+                      </p>
                     </td>
+                    <td className="px-4 py-3"><LifecycleBadge status={incident.lifecycle_status} /></td>
                     <td className="px-4 py-3"><StatusBadge status={incident.status} /></td>
                     <td className="px-4 py-3"><SeverityBadge severity={incident.severity} /></td>
                     <td className="px-4 py-3"><ResolutionBadge status={incident.resolution_status} /></td>

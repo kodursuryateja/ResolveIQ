@@ -43,28 +43,29 @@ def test_demo_accounts_are_available_in_development(client):
     response = client.get("/api/auth/demo-accounts")
     assert response.status_code == 200
     accounts = response.json()["accounts"]
-    assert {a["role"] for a in accounts} >= {"admin", "approver", "responder", "requester", "viewer"}
+    assert {a["role"] for a in accounts} >= {"admin", "approver", "responder", "customer", "vendor"}
     assert all("password" in a for a in accounts)
+    assert all(a.get("demonstration") is True for a in accounts)
 
 
-def test_rbac_blocks_viewer_from_creating_investigations(client, tokens):
+def test_rbac_blocks_vendor_from_creating_investigations(client, tokens):
     response = client.post(
         "/api/investigations",
         json={"request": "The application is not working properly. Fix it now please."},
-        headers=tokens["viewer"],
+        headers=tokens["vendor"],
     )
     assert response.status_code == 403
 
 
-def test_rbac_blocks_requester_from_deciding_approvals(client, tokens):
+def test_rbac_blocks_customer_from_deciding_approvals(client, tokens):
     response = client.post(
         "/api/approvals/does-not-exist/decision",
         json={"decision": "approve"},
-        headers=tokens["requester"],
+        headers=tokens["customer"],
     )
     assert response.status_code == 403
 
 
 def test_settings_requires_permission(client, tokens):
-    assert client.get("/api/settings", headers=tokens["viewer"]).status_code == 403
+    assert client.get("/api/settings", headers=tokens["vendor"]).status_code == 403
     assert client.get("/api/settings", headers=tokens["admin"]).status_code == 200

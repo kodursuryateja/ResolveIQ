@@ -32,8 +32,10 @@ DEMO_EMAILS = {
     "admin": "admin@resolveiq.demo",
     "approver": "approver@resolveiq.demo",
     "responder": "responder@resolveiq.demo",
-    "requester": "requester@resolveiq.demo",
-    "viewer": "viewer@resolveiq.demo",
+    "customer": "customer@resolveiq.demo",
+    "vendor": "vendor@resolveiq.demo",
+    "contoso_admin": "admin@contoso.demo",
+    "contoso_customer": "customer@contoso.demo",
 }
 
 

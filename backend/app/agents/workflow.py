@@ -18,6 +18,7 @@ from ..config import settings
 from ..db import session_scope
 from ..models import Investigation
 from ..services.events import emit
+from ..services.access import record_transition, sync_workflow_lifecycle
 from .graph import get_graph
 
 logger = logging.getLogger("resolveiq.workflow")
@@ -26,6 +27,10 @@ _locks: dict[str, threading.Lock] = {}
 _locks_guard = threading.Lock()
 _running: set[str] = set()
 _generations: dict[str, int] = {}
+# LangGraph's SqliteSaver wraps a single sqlite3 connection, which is not safe
+# for concurrent use. Serialise graph execution until a Postgres checkpointer
+# (safe for concurrent workers) is configured.
+_graph_execution_lock = threading.Lock()
 LOCK_TIMEOUT_SECONDS = 20.0
 
 
@@ -96,12 +101,16 @@ def _finalize(investigation_id: str, status: str, message: str, level: str = "in
         inv = db.get(Investigation, investigation_id)
         if inv is None:
             return
+        if inv.status == "cancelled" and status != "cancelled":
+            # A cancelled request must never be resurrected by an in-flight run.
+            return
         if status in {"failed", "cancelled"}:
             inv.status = status
         elif status == "awaiting_clarification":
             inv.status = "awaiting_clarification"
         if status in {"failed", "cancelled", "rejected"} and not inv.completed_at:
             inv.completed_at = datetime.now(timezone.utc)
+        sync_workflow_lifecycle(inv, status, db)
         emit(db, investigation_id, type="workflow_end", title=message, level=level,
              data={"status": status})
         db.commit()
@@ -122,7 +131,8 @@ def _execute_graph(investigation_id: str, graph_input, resume: bool, generation:
                 return
             config = _config(inv)
         graph = get_graph()
-        result = graph.invoke(graph_input, config)
+        with _graph_execution_lock:
+            result = graph.invoke(graph_input, config)
         status = (result or {}).get("status", "unknown")
         if status == "needs_clarification":
             _finalize(investigation_id, "awaiting_clarification",
@@ -146,6 +156,7 @@ def _execute_graph(investigation_id: str, graph_input, resume: bool, generation:
                 inv.status = "failed"
                 inv.error = {"message": str(exc)[:600], "stage": "workflow"}
                 inv.completed_at = datetime.now(timezone.utc)
+                sync_workflow_lifecycle(inv, "failed", db)
                 emit(db, investigation_id, type="workflow_error",
                      title="Workflow failed", detail=str(exc)[:600], level="error",
                      agent="runtime")
@@ -180,6 +191,15 @@ def start_investigation(investigation_id: str) -> None:
              detail="A stateful agent graph will now interpret, plan, retrieve, diagnose and verify.",
              agent="runtime")
         inv.status = "created"
+        if inv.lifecycle_status == "submitted":
+            record_transition(
+                db, inv, to_status="triaged", actor=None,
+                note="Request accepted and triaged",
+            )
+            record_transition(
+                db, inv, to_status="in_progress", actor=None,
+                note="Agentic investigation started",
+            )
         db.commit()
 
     thread = threading.Thread(
@@ -199,6 +219,11 @@ def resume_after_approval(investigation_id: str, decision: dict) -> None:
         if inv.status not in {"awaiting_approval", "approved"}:
             raise RuntimeError(f"Investigation is not awaiting approval (status={inv.status})")
         inv.status = "approved" if decision.get("decision") == "approve" else "created"
+        if decision.get("decision") == "approve" and inv.lifecycle_status != "in_progress":
+            record_transition(
+                db, inv, to_status="in_progress", actor=None,
+                note="Approval granted; execution resumed",
+            )
         db.commit()
         emit(db, inv.id, type="approval_received",
              title=f"Approval decision recorded: {decision.get('decision')}",

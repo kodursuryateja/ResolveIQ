@@ -45,15 +45,40 @@ class TimestampMixin:
 # --------------------------------------------------------------------------- #
 # Identity
 # --------------------------------------------------------------------------- #
+class Organization(Base, TimestampMixin):
+    """Tenant boundary.  Every business record carries an ``org_id``."""
+
+    __tablename__ = "organizations"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    name: Mapped[str] = mapped_column(String(160))
+    slug: Mapped[str] = mapped_column(String(80), unique=True, index=True)
+    registration_code: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    plan_code: Mapped[str] = mapped_column(String(32), default="enterprise-demo")
+    status: Mapped[str] = mapped_column(String(24), default="active")
+    is_demo: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
 class User(Base, TimestampMixin):
     __tablename__ = "users"
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
     name: Mapped[str] = mapped_column(String(160))
-    role: Mapped[str] = mapped_column(String(32), default="requester")
+    role: Mapped[str] = mapped_column(String(32), default="customer", index=True)
+    org_id: Mapped[str | None] = mapped_column(
+        String(32), ForeignKey("organizations.id"), nullable=True, index=True
+    )
+    vendor_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
+    title: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    phone: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    timezone: Mapped[str | None] = mapped_column(String(64), nullable=True)
     password_hash: Mapped[str] = mapped_column(String(255))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
+    must_change_password: Mapped[bool] = mapped_column(Boolean, default=False)
+    token_version: Mapped[int] = mapped_column(Integer, default=0)
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 # --------------------------------------------------------------------------- #
@@ -99,6 +124,16 @@ class Investigation(Base, TimestampMixin):
     latency_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     created_by: Mapped[str | None] = mapped_column(String(32), ForeignKey("users.id"), nullable=True)
+    org_id: Mapped[str | None] = mapped_column(
+        String(32), ForeignKey("organizations.id"), nullable=True, index=True
+    )
+    assigned_to: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
+    assigned_vendor_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
+    lifecycle_status: Mapped[str] = mapped_column(String(32), default="submitted", index=True)
+    priority: Mapped[str] = mapped_column(String(16), default="medium", index=True)
+    request_type: Mapped[str] = mapped_column(String(32), default="incident")
+    customer_visible: Mapped[bool] = mapped_column(Boolean, default=True)
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     thread_id: Mapped[str] = mapped_column(String(96), index=True)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
@@ -163,6 +198,13 @@ class KnowledgeDocument(Base, TimestampMixin):
     chunk_count: Mapped[int] = mapped_column(Integer, default=0)
     is_seed: Mapped[bool] = mapped_column(Boolean, default=False)
     is_fictional: Mapped[bool] = mapped_column(Boolean, default=True)
+    org_id: Mapped[str | None] = mapped_column(
+        String(32), ForeignKey("organizations.id"), nullable=True, index=True
+    )
+    # public = shared demonstration corpus; org = visible to one tenant;
+    # restricted = additionally limited to the listed roles.
+    visibility: Mapped[str] = mapped_column(String(24), default="org", index=True)
+    allowed_roles: Mapped[list] = mapped_column(JSON, default=list)
     checksum: Mapped[str] = mapped_column(String(64), default="")
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     uploaded_by: Mapped[str | None] = mapped_column(String(32), nullable=True)
@@ -201,6 +243,7 @@ class Approval(Base, TimestampMixin):
     investigation_id: Mapped[str] = mapped_column(
         String(32), ForeignKey("investigations.id", ondelete="CASCADE"), index=True
     )
+    org_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
     action_key: Mapped[str] = mapped_column(String(96))
     action_type: Mapped[str] = mapped_column(String(64))
     tool_name: Mapped[str] = mapped_column(String(64))
@@ -254,6 +297,7 @@ class AuditLog(Base):
     ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     actor: Mapped[str] = mapped_column(String(160), default="system")
     actor_role: Mapped[str] = mapped_column(String(32), default="system")
+    org_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
     action: Mapped[str] = mapped_column(String(80), index=True)
     resource_type: Mapped[str] = mapped_column(String(48), default="")
     resource_id: Mapped[str] = mapped_column(String(64), default="")
@@ -275,6 +319,7 @@ class EvaluationRun(Base):
     status: Mapped[str] = mapped_column(String(24), default="running")
     mode: Mapped[str] = mapped_column(String(24), default="live")
     dataset_version: Mapped[str] = mapped_column(String(32), default="1.0")
+    org_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
     triggered_by: Mapped[str | None] = mapped_column(String(32), nullable=True)
     summary: Mapped[dict] = mapped_column(JSON, default=dict)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -315,3 +360,136 @@ class IntegrationCheck(Base):
     detail: Mapped[str] = mapped_column(Text, default="")
     latency_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
     checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+# --------------------------------------------------------------------------- #
+# Enterprise extension: sessions, vendors, lifecycle, notifications, billing
+# --------------------------------------------------------------------------- #
+class UserSession(Base):
+    __tablename__ = "user_sessions"
+    __table_args__ = (Index("ix_session_user", "user_id", "created_at"),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    user_id: Mapped[str] = mapped_column(
+        String(32), ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    jti: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    ip: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    user_agent: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class Vendor(Base, TimestampMixin):
+    __tablename__ = "vendors"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    org_id: Mapped[str] = mapped_column(
+        String(32), ForeignKey("organizations.id"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(160))
+    service_category: Mapped[str] = mapped_column(String(80), default="infrastructure")
+    contact_email: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    status: Mapped[str] = mapped_column(String(24), default="active")
+    is_demo: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class StatusTransition(Base):
+    __tablename__ = "status_transitions"
+    __table_args__ = (Index("ix_transition_inv_ts", "investigation_id", "created_at"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    investigation_id: Mapped[str] = mapped_column(
+        String(32), ForeignKey("investigations.id", ondelete="CASCADE"), index=True
+    )
+    org_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
+    from_status: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    to_status: Mapped[str] = mapped_column(String(32))
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    actor_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    actor_name: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    actor_role: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Notification(Base):
+    __tablename__ = "notifications"
+    __table_args__ = (Index("ix_notification_user", "user_id", "created_at"),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    org_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
+    user_id: Mapped[str] = mapped_column(
+        String(32), ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    type: Mapped[str] = mapped_column(String(48), default="info")
+    title: Mapped[str] = mapped_column(String(240))
+    body: Mapped[str] = mapped_column(Text, default="")
+    link: Mapped[str | None] = mapped_column(String(240), nullable=True)
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class InvestigationMessage(Base):
+    __tablename__ = "investigation_messages"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    investigation_id: Mapped[str] = mapped_column(
+        String(32), ForeignKey("investigations.id", ondelete="CASCADE"), index=True
+    )
+    org_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
+    author_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    author_name: Mapped[str] = mapped_column(String(160), default="System")
+    author_role: Mapped[str] = mapped_column(String(32), default="system")
+    body: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class BillingPlan(Base, TimestampMixin):
+    """Plan catalogue only.  No payment gateway or charge is implemented."""
+
+    __tablename__ = "billing_plans"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    code: Mapped[str] = mapped_column(String(32), unique=True, index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    description: Mapped[str] = mapped_column(Text, default="")
+    included_seats: Mapped[int] = mapped_column(Integer, default=10)
+    included_requests: Mapped[int] = mapped_column(Integer, default=100)
+    price_cents: Mapped[int] = mapped_column(Integer, default=0)
+    currency: Mapped[str] = mapped_column(String(8), default="USD")
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    is_demo: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class BillingAccount(Base, TimestampMixin):
+    __tablename__ = "billing_accounts"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    org_id: Mapped[str] = mapped_column(
+        String(32), ForeignKey("organizations.id"), unique=True, index=True
+    )
+    plan_code: Mapped[str] = mapped_column(String(32), default="enterprise-demo")
+    status: Mapped[str] = mapped_column(String(24), default="active")
+    billing_email: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    payment_processor: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+
+class Invoice(Base):
+    """Read-only demonstration invoice record.  Nothing is ever charged."""
+
+    __tablename__ = "invoices"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    org_id: Mapped[str] = mapped_column(
+        String(32), ForeignKey("organizations.id"), index=True
+    )
+    number: Mapped[str] = mapped_column(String(48), unique=True)
+    period_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    period_end: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    amount_cents: Mapped[int] = mapped_column(Integer, default=0)
+    currency: Mapped[str] = mapped_column(String(8), default="USD")
+    status: Mapped[str] = mapped_column(String(24), default="void_demo")
+    is_demo: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

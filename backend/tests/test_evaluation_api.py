@@ -4,7 +4,7 @@ import time
 
 
 def test_dataset_contract(client, tokens):
-    response = client.get("/api/evaluations/dataset", headers=tokens["viewer"])
+    response = client.get("/api/evaluations/dataset", headers=tokens["responder"])
     assert response.status_code == 200
     body = response.json()
     assert body["version"]
@@ -53,7 +53,7 @@ def test_unit_only_evaluation_reports_real_metrics_and_honest_nulls(client, toke
 
 
 def test_latest_evaluation_endpoint(client, tokens):
-    response = client.get("/api/evaluations/latest", headers=tokens["viewer"])
+    response = client.get("/api/evaluations/latest", headers=tokens["responder"])
     assert response.status_code == 200
     body = response.json()
     assert body["available"] is True

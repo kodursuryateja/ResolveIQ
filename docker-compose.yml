@@ -14,7 +14,7 @@ services:
       dockerfile: Dockerfile
     image: resolveiq:local
     ports:
-      - "${APP_PORT:-8000}:8000"
+      - "${APP_PORT:-8002}:8000"
     environment:
       ENVIRONMENT: ${ENVIRONMENT:-production}
       DEBUG: "false"

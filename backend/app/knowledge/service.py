@@ -181,10 +181,18 @@ def ingest_bytes(
     category: str = "general",
     uploaded_by: str | None = None,
     is_fictional: bool = True,
+    org_id: str | None = None,
+    visibility: str = "org",
+    allowed_roles: list[str] | None = None,
 ) -> KnowledgeDocument:
     text = extract_text(filename, content)
     digest = checksum(content)
-    existing = db.scalar(select(KnowledgeDocument).where(KnowledgeDocument.checksum == digest))
+    existing = db.scalar(
+        select(KnowledgeDocument).where(
+            KnowledgeDocument.checksum == digest,
+            KnowledgeDocument.org_id == org_id,
+        )
+    )
     if existing and existing.status == "indexed":
         return existing
 
@@ -197,6 +205,9 @@ def ingest_bytes(
         checksum=digest,
         uploaded_by=uploaded_by,
         is_fictional=is_fictional,
+        org_id=org_id,
+        visibility=visibility if visibility in {"public", "org", "restricted"} else "org",
+        allowed_roles=list(allowed_roles or []),
         status="pending",
         text_preview=text[:2500],
     )
@@ -232,6 +243,9 @@ def seed_knowledge(db: Session, *, force: bool = False) -> dict:
             checksum=digest,
             is_seed=True,
             is_fictional=True,
+            org_id=None,
+            visibility="public",
+            allowed_roles=[],
             status="pending",
         )
         db.add(doc)
@@ -267,6 +281,32 @@ def reindex_document(db: Session, document_id: str) -> KnowledgeDocument | None:
 # --------------------------------------------------------------------------- #
 # Retrieval
 # --------------------------------------------------------------------------- #
+def _accessible_document_ids(db: Session, org_id: str | None, role: str | None) -> set[str]:
+    """Document ACL used both by the API and by the agent's RAG tool."""
+    from ..security import normalize_role
+
+    role = normalize_role(role)
+    stmt = select(KnowledgeDocument.id)
+    if role in {"admin", "responder", "approver"}:
+        stmt = stmt.where(
+            (KnowledgeDocument.org_id == org_id)
+            | (KnowledgeDocument.org_id.is_(None))
+            | (KnowledgeDocument.visibility == "public")
+        )
+    elif role in {"customer", "vendor"}:
+        stmt = stmt.where(
+            (KnowledgeDocument.org_id.is_(None)) | (KnowledgeDocument.visibility == "public")
+        )
+    elif org_id:
+        # Background/system context: the tenant's own documents plus shared seed data.
+        stmt = stmt.where(
+            (KnowledgeDocument.org_id == org_id) | (KnowledgeDocument.org_id.is_(None))
+        )
+    else:
+        stmt = stmt.where(KnowledgeDocument.org_id.is_(None))
+    return {row for row in db.scalars(stmt).all()}
+
+
 def search(
     db: Session,
     query: str,
@@ -274,16 +314,21 @@ def search(
     top_k: int | None = None,
     category: str | None = None,
     document_id: str | None = None,
+    org_id: str | None = None,
+    role: str | None = None,
 ) -> dict:
     started = time.perf_counter()
     top_k = max(1, min(top_k or settings.retrieval_top_k, 12))
+    allowed = _accessible_document_ids(db, org_id, role)
     service = embedding_service()
     vector = service.embed_query(query)
     candidates = get_vector_store().query(
-        db, vector, top_k=top_k, category=category, document_id=document_id
+        db, vector, top_k=max(top_k * 4, 24), category=category, document_id=document_id
     )
     hits = []
     for c in candidates:
+        if c.document_id not in allowed:
+            continue
         if c.score < settings.retrieval_min_score:
             continue
         injection = detect_injection(c.text)
@@ -301,6 +346,8 @@ def search(
                 "injection_suspected": bool(injection),
             }
         )
+        if len(hits) >= top_k:
+            break
     return {
         "query": query,
         "hits": hits,

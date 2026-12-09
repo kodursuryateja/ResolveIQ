@@ -78,7 +78,7 @@ class _InternalRequest:
     client = _InternalClient()
 
 
-def _create_investigation(request: str, context: str | None, actor_id: str | None) -> str:
+def _create_investigation(request: str, context: str | None, actor_id: str | None, org_id: str | None = None) -> str:
     with session_scope() as db:
         count = db.query(Investigation).count()
         inv = Investigation(
@@ -87,7 +87,9 @@ def _create_investigation(request: str, context: str | None, actor_id: str | Non
             business_context=context,
             provided_services=[],
             created_by=actor_id,
+            org_id=org_id,
             status="created",
+            lifecycle_status="in_progress",
             plan=[], knowledge=[], tool_evidence=[],
         )
         inv.thread_id = f"inv-{inv.id}"
@@ -118,7 +120,10 @@ def _run_workflow_case(case: EvalCase) -> dict:
     with SessionLocal() as db:
         operator = db.scalar(select(User).where(User.role == "responder"))
 
-    investigation_id = _create_investigation(case.request, case.context, operator.id if operator else None)
+    investigation_id = _create_investigation(
+        case.request, case.context, operator.id if operator else None,
+        operator.org_id if operator else None,
+    )
 
     status = wait_for(investigation_id, timeout=420)
     if case.clarification and status in {"awaiting_clarification", "needs_clarification"}:
@@ -560,7 +565,9 @@ def _run(db_run_id: str, categories: list[str] | None, include_workflow: bool) -
 def start_evaluation(triggered_by: str | None, categories: list[str] | None = None,
                      include_workflow: bool = True) -> str:
     with session_scope() as db:
+        operator = db.get(User, triggered_by) if triggered_by else None
         run = EvaluationRun(status="running", triggered_by=triggered_by,
+                            org_id=operator.org_id if operator else None,
                             dataset_version=DATASET_VERSION, summary={})
         db.add(run)
         db.commit()

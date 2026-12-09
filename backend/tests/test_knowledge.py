@@ -2,7 +2,7 @@ from __future__ import annotations
 
 
 def test_seeded_corpus_is_indexed(client, tokens):
-    stats = client.get("/api/knowledge/stats", headers=tokens["viewer"])
+    stats = client.get("/api/knowledge/stats", headers=tokens["customer"])
     assert stats.status_code == 200
     body = stats.json()
     assert body["documents"] == 10
@@ -15,7 +15,7 @@ def test_semantic_search_returns_citations(client, tokens):
     response = client.post(
         "/api/knowledge/search",
         json={"query": "payment gateway timeout connection pool", "top_k": 4},
-        headers=tokens["viewer"],
+        headers=tokens["customer"],
     )
     assert response.status_code == 200
     body = response.json()
@@ -29,7 +29,7 @@ def test_semantic_search_returns_citations(client, tokens):
 
 
 def test_search_validates_short_query(client, tokens):
-    response = client.post("/api/knowledge/search", json={"query": "x"}, headers=tokens["viewer"])
+    response = client.post("/api/knowledge/search", json={"query": "x"}, headers=tokens["customer"])
     assert response.status_code == 422
 
 
@@ -52,7 +52,7 @@ def test_upload_index_and_delete_markdown(client, tokens):
     assert document["status"] == "indexed"
     assert document["is_fictional"] is False
 
-    preview = client.get(f"/api/knowledge/documents/{document['id']}", headers=tokens["viewer"])
+    preview = client.get(f"/api/knowledge/documents/{document['id']}", headers=tokens["responder"])
     assert preview.status_code == 200
     assert preview.json()["chunks"]
 
@@ -73,13 +73,13 @@ def test_viewer_cannot_upload_or_delete(client, tokens):
     response = client.post(
         "/api/knowledge/documents",
         files={"file": ("notes.txt", b"hello", "text/plain")},
-        headers=tokens["viewer"],
+        headers=tokens["customer"],
     )
     assert response.status_code == 403
 
 
 def test_seeded_documents_are_protected_from_responder_deletion(client, tokens):
-    documents = client.get("/api/knowledge/documents", headers=tokens["viewer"]).json()
+    documents = client.get("/api/knowledge/documents", headers=tokens["customer"]).json()
     seeded = next(d for d in documents if d["is_seed"])
     response = client.delete(f"/api/knowledge/documents/{seeded['id']}", headers=tokens["responder"])
     assert response.status_code == 403

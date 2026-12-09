@@ -35,6 +35,13 @@ import type { ClaimVerification, Severity, WorkflowEvent, WorkflowStatus } from 
 /* -------------------------------------------------------------------------- */
 const STATUS_MAP: Record<string, { label: string; tone: "neutral" | "sky" | "success" | "warning" | "critical" | "steel" | "dark"; pulse?: boolean }> = {
   created: { label: "Created", tone: "neutral" },
+  submitted: { label: "Submitted", tone: "neutral" },
+  triaged: { label: "Triaged", tone: "sky" },
+  in_progress: { label: "In progress", tone: "steel", pulse: true },
+  awaiting_customer: { label: "Awaiting customer", tone: "warning" },
+  resolved: { label: "Resolved", tone: "success" },
+  closed: { label: "Closed", tone: "neutral" },
+  escalated: { label: "Escalated", tone: "critical" },
   interpreting: { label: "Interpreting", tone: "steel", pulse: true },
   planning: { label: "Planning", tone: "steel", pulse: true },
   investigating: { label: "Investigating", tone: "steel", pulse: true },
@@ -61,6 +68,29 @@ export function StatusBadge({ status }: { status: WorkflowStatus | string }) {
       {meta.label}
     </Badge>
   );
+}
+
+export function LifecycleBadge({ status }: { status: string }) {
+  const meta = STATUS_MAP[status] ?? { label: titleCase(status), tone: "neutral" as const };
+  return <Badge tone={meta.tone}>{meta.label}</Badge>;
+}
+
+const ROLE_LABEL: Record<string, string> = {
+  customer: "Business user",
+  admin: "Administrator",
+  responder: "IT responder",
+  approver: "Approver",
+  vendor: "Vendor",
+};
+
+export function RoleBadge({ role }: { role: string }) {
+  const tone =
+    role === "admin" ? "dark" : role === "approver" ? "warning" : role === "responder" ? "steel" : role === "vendor" ? "sky" : "neutral";
+  return <Badge tone={tone}>{ROLE_LABEL[role] ?? titleCase(role)}</Badge>;
+}
+
+export function roleLabel(role?: string | null): string {
+  return ROLE_LABEL[role ?? ""] ?? titleCase(role ?? "user");
 }
 
 export function SeverityBadge({ severity, size = "sm" }: { severity: Severity | string; size?: "sm" | "lg" }) {

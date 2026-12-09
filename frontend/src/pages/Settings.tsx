@@ -39,7 +39,8 @@ import {
 } from "../components/ui/primitives";
 import { useAuth } from "../lib/auth";
 import { api, ApiError } from "../lib/api";
-import { cn, duration, formatDate, titleCase } from "../lib/format";
+import { cn, duration, formatDate } from "../lib/format";
+import { roleLabel } from "../components/domain";
 import type { Integration, SettingsView } from "../lib/types";
 
 interface Health {
@@ -346,7 +347,7 @@ export function SettingsPage() {
               <div className="rounded-xl border border-border px-3 py-2">
                 <p className="text-[12.5px] font-semibold text-storm">{user?.name}</p>
                 <p className="text-[11px] text-slate-500">{user?.email}</p>
-                <Badge tone="sky" className="mt-1.5">{titleCase(user?.role)}</Badge>
+                <Badge tone="sky" className="mt-1.5">{roleLabel(user?.role)}</Badge>
               </div>
               <div className="rounded-lg bg-ice px-3 py-2 text-[10.5px] leading-relaxed text-slate-500">
                 <p className="flex items-center gap-1 font-semibold text-storm"><KeyRound className="h-3 w-3" /> Authentication</p>

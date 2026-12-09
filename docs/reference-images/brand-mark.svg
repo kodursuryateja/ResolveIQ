@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none" role="img" aria-label="ResolveIQ mark">
+  <rect width="64" height="64" rx="16" fill="#344054"/>
+  <path d="M18 40.5C22.5 29 30 20 46 18" stroke="#7EA5C7" stroke-width="4.5" stroke-linecap="round"/>
+  <path d="M22 46C27.5 36 34.5 27.5 46 24.5" stroke="#DCEAF7" stroke-width="4.5" stroke-linecap="round" opacity="0.9"/>
+  <circle cx="18" cy="40.5" r="5" fill="#DCEAF7"/>
+  <circle cx="46" cy="18" r="4" fill="#7EA5C7"/>
+</svg>

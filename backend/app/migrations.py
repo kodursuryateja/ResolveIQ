@@ -1,0 +1,171 @@
+"""Idempotent schema migration for existing installations.
+
+Phase 1 used ``create_all`` only.  Phase 2 adds tenant columns and new tables.
+New tables are created by ``create_all``; this module adds missing columns to
+pre-existing tables and backfills tenant identifiers without deleting data.
+
+It is deliberately dependency-free (no Alembic runtime requirement) and works
+for both SQLite and PostgreSQL.  For a mature deployment, replace it with
+Alembic revisions; the statements here map one-to-one.
+"""
+
+from __future__ import annotations
+
+import logging
+
+from sqlalchemy import inspect, text
+
+from .db import Base, engine
+
+logger = logging.getLogger("resolveiq.migrations")
+
+_COLUMNS: dict[str, dict[str, str]] = {
+    "users": {
+        "org_id": "VARCHAR(32)",
+        "vendor_id": "VARCHAR(32)",
+        "title": "VARCHAR(160)",
+        "phone": "VARCHAR(40)",
+        "timezone": "VARCHAR(64)",
+        "is_demo": "BOOLEAN DEFAULT FALSE",
+        "must_change_password": "BOOLEAN DEFAULT FALSE",
+        "token_version": "INTEGER DEFAULT 0",
+        "last_login_at": "TIMESTAMP",
+    },
+    "investigations": {
+        "org_id": "VARCHAR(32)",
+        "assigned_to": "VARCHAR(32)",
+        "assigned_vendor_id": "VARCHAR(32)",
+        "lifecycle_status": "VARCHAR(32) DEFAULT 'submitted'",
+        "priority": "VARCHAR(16) DEFAULT 'medium'",
+        "request_type": "VARCHAR(32) DEFAULT 'incident'",
+        "customer_visible": "BOOLEAN DEFAULT TRUE",
+        "closed_at": "TIMESTAMP",
+    },
+    "knowledge_documents": {
+        "org_id": "VARCHAR(32)",
+        "visibility": "VARCHAR(24) DEFAULT 'org'",
+        "allowed_roles": "TEXT DEFAULT '[]'",
+    },
+    "approvals": {"org_id": "VARCHAR(32)"},
+    "audit_logs": {"org_id": "VARCHAR(32)"},
+    "evaluation_runs": {"org_id": "VARCHAR(32)"},
+}
+
+_DEFAULT_ORG_ID = "org_northwind"
+
+
+def _add_missing_columns() -> None:
+    inspector = inspect(engine)
+    existing_tables = set(inspector.get_table_names())
+    with engine.begin() as conn:
+        for table, columns in _COLUMNS.items():
+            if table not in existing_tables:
+                continue
+            present = {c["name"] for c in inspector.get_columns(table)}
+            for name, ddl in columns.items():
+                if name in present:
+                    continue
+                try:
+                    # A savepoint keeps PostgreSQL usable when one dialect-specific
+                    # ALTER fails; without it the whole migration transaction aborts.
+                    with conn.begin_nested():
+                        conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}"))
+                    logger.info("added column %s.%s", table, name)
+                except Exception as exc:  # pragma: no cover - dialect detail
+                    logger.warning("could not add %s.%s: %s", table, name, exc)
+
+
+def _backfill() -> None:
+    with engine.begin() as conn:
+        # Default tenant for pre-Phase-2 data.
+        conn.execute(
+            text(
+                "INSERT INTO organizations (id, name, slug, registration_code, plan_code, status, is_demo, created_at, updated_at) "
+                "SELECT :id, :name, :slug, :code, 'enterprise-demo', 'active', TRUE, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP "
+                "WHERE NOT EXISTS (SELECT 1 FROM organizations WHERE id = :id)"
+            ),
+            {
+                "id": _DEFAULT_ORG_ID,
+                "name": "Northwind Retail",
+                "slug": "northwind",
+                "code": "RESOLVEIQ-NORTHWIND",
+            },
+        )
+        tables = {c["name"] for c in inspect(engine).get_columns("users")}
+        if "org_id" in tables:
+            conn.execute(
+                text("UPDATE users SET org_id = :org WHERE org_id IS NULL"),
+                {"org": _DEFAULT_ORG_ID},
+            )
+        inv_tables = {c["name"] for c in inspect(engine).get_columns("investigations")}
+        if "org_id" in inv_tables:
+            conn.execute(
+                text(
+                    "UPDATE investigations SET org_id = COALESCE("
+                    "(SELECT u.org_id FROM users u WHERE u.id = investigations.created_by), :org) "
+                    "WHERE org_id IS NULL"
+                ),
+                {"org": _DEFAULT_ORG_ID},
+            )
+        if "lifecycle_status" in inv_tables:
+            conn.execute(
+                text(
+                    "UPDATE investigations SET lifecycle_status = CASE "
+                    "WHEN status IN ('completed','partially_completed') THEN 'resolved' "
+                    "WHEN status = 'awaiting_approval' THEN 'awaiting_approval' "
+                    "WHEN status IN ('awaiting_clarification','needs_clarification') THEN 'awaiting_customer' "
+                    "WHEN status = 'failed' THEN 'failed' "
+                    "WHEN status = 'cancelled' THEN 'closed' "
+                    "ELSE 'in_progress' END "
+                    "WHERE lifecycle_status IS NULL OR lifecycle_status = 'submitted'"
+                )
+            )
+        approval_cols = {c["name"] for c in inspect(engine).get_columns("approvals")}
+        if "org_id" in approval_cols:
+            conn.execute(
+                text(
+                    "UPDATE approvals SET org_id = "
+                    "(SELECT i.org_id FROM investigations i WHERE i.id = approvals.investigation_id) "
+                    "WHERE org_id IS NULL"
+                )
+            )
+        kb_cols = {c["name"] for c in inspect(engine).get_columns("knowledge_documents")}
+        if "visibility" in kb_cols:
+            conn.execute(
+                text(
+                    "UPDATE knowledge_documents SET visibility = CASE WHEN is_seed = TRUE THEN 'public' ELSE 'org' END "
+                    "WHERE visibility IS NULL OR visibility = ''"
+                )
+            )
+            if "org_id" in kb_cols:
+                conn.execute(
+                    text("UPDATE knowledge_documents SET org_id = NULL WHERE is_seed = TRUE")
+                )
+        audit_cols = {c["name"] for c in inspect(engine).get_columns("audit_logs")}
+        if "org_id" in audit_cols:
+            conn.execute(
+                text(
+                    "UPDATE audit_logs SET org_id = "
+                    "(SELECT u.org_id FROM users u WHERE u.email = audit_logs.actor LIMIT 1) "
+                    "WHERE org_id IS NULL"
+                )
+            )
+        eval_cols = {c["name"] for c in inspect(engine).get_columns("evaluation_runs")}
+        if "org_id" in eval_cols:
+            conn.execute(
+                text(
+                    "UPDATE evaluation_runs SET org_id = "
+                    "(SELECT u.org_id FROM users u WHERE u.id = evaluation_runs.triggered_by LIMIT 1) "
+                    "WHERE org_id IS NULL"
+                )
+            )
+
+
+def migrate() -> None:
+    """Create new tables, add missing columns and backfill tenant data."""
+    Base.metadata.create_all(bind=engine)
+    _add_missing_columns()
+    try:
+        _backfill()
+    except Exception:  # pragma: no cover - never block startup on backfill
+        logger.exception("schema backfill failed; existing rows may need manual attention")

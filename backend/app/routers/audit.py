@@ -25,7 +25,7 @@ def list_audit(
     outcome: str | None = None,
     q: str | None = None,
 ):
-    stmt = select(AuditLog)
+    stmt = select(AuditLog).where(AuditLog.org_id == user.org_id)
     if action:
         stmt = stmt.where(AuditLog.action.like(f"{action}%"))
     if actor:
@@ -46,5 +46,9 @@ def audit_actions(
     db: Session = Depends(get_db),
     user: User = Depends(require("audit:read")),
 ):
-    rows = db.scalars(select(AuditLog.action).distinct()).all()
+    rows = db.scalars(
+        select(AuditLog.action)
+        .where(AuditLog.org_id == user.org_id)
+        .distinct()
+    ).all()
     return {"actions": sorted(set(rows))}

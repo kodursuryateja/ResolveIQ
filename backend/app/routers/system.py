@@ -16,7 +16,7 @@ from ..security import RISK_APPROVAL_MATRIX, ROLE_PERMISSIONS, ROLES, require
 from ..seed import demo_credentials
 from ..tools import registry
 
-VERSION = "1.0.0"
+VERSION = "2.0.0"
 router = APIRouter(tags=["System"])
 
 
@@ -104,34 +104,59 @@ def overview(
     db: Session = Depends(get_db),
     user: User = Depends(require("investigation:read")),
 ):
-    total = db.scalar(select(func.count(Investigation.id))) or 0
+    from ..services.access import investigation_query_for
+
+    base = investigation_query_for(user).subquery()
+    total = db.scalar(select(func.count()).select_from(base)) or 0
     by_status = {}
     for status, count in db.execute(
-        select(Investigation.status, func.count(Investigation.id)).group_by(Investigation.status)
+        select(base.c.status, func.count()).group_by(base.c.status)
     ).all():
         by_status[status] = int(count)
     by_severity = {}
     for severity, count in db.execute(
-        select(Investigation.severity, func.count(Investigation.id)).group_by(Investigation.severity)
+        select(base.c.severity, func.count()).group_by(base.c.severity)
     ).all():
         by_severity[severity] = int(count)
+    by_lifecycle = {}
+    for lifecycle, count in db.execute(
+        select(base.c.lifecycle_status, func.count()).group_by(base.c.lifecycle_status)
+    ).all():
+        by_lifecycle[lifecycle] = int(count)
+    by_priority = {}
+    for priority, count in db.execute(
+        select(base.c.priority, func.count()).group_by(base.c.priority)
+    ).all():
+        by_priority[priority] = int(count)
     verified = db.scalar(
-        select(func.count(Investigation.id)).where(
-            Investigation.resolution_status == "resolved_verified"
-        )
+        select(func.count()).select_from(base).where(base.c.resolution_status == "resolved_verified")
     ) or 0
     completed = db.scalar(
-        select(func.count(Investigation.id)).where(
-            Investigation.status.in_(["completed", "partially_completed", "rejected", "failed"])
+        select(func.count()).select_from(base).where(
+            base.c.status.in_(["completed", "partially_completed", "rejected", "failed"])
         )
     ) or 0
     latency = db.scalar(
-        select(func.avg(Investigation.latency_ms)).where(Investigation.latency_ms.isnot(None))
+        select(func.avg(base.c.latency_ms)).where(base.c.latency_ms.isnot(None))
     )
+    unassigned = db.scalar(
+        select(func.count()).select_from(base).where(base.c.assigned_to.is_(None))
+    ) or 0
+    assigned_to_me = db.scalar(
+        select(func.count()).select_from(base).where(base.c.assigned_to == user.id)
+    ) or 0
+    awaiting_customer = db.scalar(
+        select(func.count()).select_from(base).where(base.c.lifecycle_status == "awaiting_customer")
+    ) or 0
     return {
         "total": int(total),
         "by_status": by_status,
         "by_severity": by_severity,
+        "by_lifecycle": by_lifecycle,
+        "by_priority": by_priority,
+        "unassigned": int(unassigned),
+        "assigned_to_me": int(assigned_to_me),
+        "awaiting_customer": int(awaiting_customer),
         "verified_resolutions": int(verified),
         "verified_resolution_rate": round(verified / completed, 4) if completed else None,
         "mean_latency_ms": int(latency) if latency else None,

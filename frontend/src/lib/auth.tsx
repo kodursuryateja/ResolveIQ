@@ -8,14 +8,15 @@ import {
   type ReactNode,
 } from "react";
 import { api, cacheSession, cachedSession, setToken, getToken } from "./api";
-import type { AuthSession, User } from "./types";
+import type { AuthSession, RegisterPayload, User } from "./types";
 
 interface AuthContextValue {
   session: AuthSession | null;
   user: User | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<AuthSession>;
-  logout: () => void;
+  register: (payload: RegisterPayload) => Promise<AuthSession>;
+  logout: () => Promise<void>;
   has: (permission: string) => boolean;
   refresh: () => Promise<void>;
 }
@@ -60,7 +61,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return next;
   }, []);
 
-  const logout = useCallback(() => {
+  const register = useCallback(async (payload: RegisterPayload) => {
+    const next = await api<AuthSession>("/auth/register", {
+      method: "POST",
+      body: payload,
+    });
+    setToken(next.access_token);
+    cacheSession(next);
+    setSession(next);
+    return next;
+  }, []);
+
+  const logout = useCallback(async () => {
+    try {
+      if (getToken()) await api("/auth/logout", { method: "POST" });
+    } catch {
+      /* the local session is cleared regardless so a stale token cannot linger */
+    }
     setToken(null);
     cacheSession(null);
     setSession(null);
@@ -72,8 +89,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo<AuthContextValue>(
-    () => ({ session, user: session?.user ?? null, loading, login, logout, has, refresh }),
-    [session, loading, login, logout, has, refresh],
+    () => ({ session, user: session?.user ?? null, loading, login, register, logout, has, refresh }),
+    [session, loading, login, register, logout, has, refresh],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -47,7 +47,12 @@ def test_full_investigation_with_approval_and_verification(client, tokens):
     assert approval["tool_name"] == "github_create_issue"
     assert approval["risk"] in {"low", "medium", "high", "critical"}
     assert approval["params_hash"]
-    assert approval["can_decide"] is True  # responder may approve low/medium risk
+    # Separation of duties: the responder who raised the request cannot approve it.
+    assert approval["can_decide"] is False
+    approver_view = client.get(
+        f"/api/investigations/{investigation_id}/timeline", headers=tokens["approver"]
+    ).json()["approval"]
+    assert approver_view["can_decide"] is True
 
     invocation_phases = {t["phase"] for t in timeline["tool_invocations"]}
     assert "knowledge" in invocation_phases or "diagnostic" in invocation_phases
@@ -134,18 +139,18 @@ def test_rejection_prevents_all_execution(client, tokens):
 def test_unauthorised_approval_is_denied_server_side(client, tokens):
     investigation_id = _create(
         client,
-        tokens["requester"],
+        tokens["customer"],
         "Customers report failed payments and cancelled orders after this morning's deployment. "
         "Investigate and recommend a fix.",
     )
-    wait_for(client, investigation_id, tokens["requester"], {"awaiting_approval", "failed"})
-    timeline = _pending_approval(client, tokens["requester"], investigation_id)
+    wait_for(client, investigation_id, tokens["customer"], {"awaiting_approval", "failed"})
+    timeline = _pending_approval(client, tokens["customer"], investigation_id)
     approval = timeline["approval"]
 
     attempt = client.post(
         f"/api/approvals/{approval['id']}/decision",
         json={"decision": "approve", "note": "self approval", "expected_params_hash": approval["params_hash"]},
-        headers=tokens["requester"],
+        headers=tokens["customer"],
     )
     assert attempt.status_code == 403
 

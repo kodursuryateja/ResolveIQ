@@ -1,4 +1,9 @@
-"""Investigation endpoints: create, list, inspect, stream, cancel, resume."""
+"""Investigation / service-request endpoints.
+
+Every read and write passes through tenant isolation.  A customer only sees the
+requests they raised, a vendor only requests assigned to their vendor account,
+and administrators/responders/approvers are limited to their own organisation.
+"""
 
 from __future__ import annotations
 
@@ -13,29 +18,54 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from ..agents.workflow import (
-    active_count,
     cancel as cancel_workflow,
     is_running,
     resume_after_clarification,
     start_investigation,
 )
 from ..db import get_db
-from ..models import Approval, ExecutionRecord, Investigation, User, WorkflowEvent
+from ..models import (
+    Approval,
+    ExecutionRecord,
+    Investigation,
+    InvestigationMessage,
+    StatusTransition,
+    ToolInvocation,
+    User,
+    Vendor,
+    WorkflowEvent,
+)
 from ..schemas import (
     ApprovalOut,
+    AssignmentRequest,
     CancelResponse,
     ExecutionOut,
     InvestigationCreate,
     InvestigationDetail,
     InvestigationSummary,
-    MessageResponse,
+    LifecycleTransitionRequest,
+    MessageCreate,
+    MessageOut,
     PaginatedInvestigations,
     ResumeResponse,
+    StatusTransitionOut,
     TimelineResponse,
     ToolInvocationOut,
     WorkflowEventOut,
 )
-from ..security import get_current_user, rate_limiter, require
+from ..security import normalize_role, rate_limiter, require
+from ..services.access import (
+    LIFECYCLE_STATES,
+    can_access_investigation,
+    can_transition,
+    ensure_investigation,
+    investigation_query_for,
+    notify,
+    notify_org_roles,
+    record_transition,
+    require_org,
+    role_of,
+)
 from ..services.audit import audit
 from ..services.events import TERMINAL_STATUSES
 
@@ -44,7 +74,7 @@ logger = logging.getLogger("resolveiq.investigations")
 router = APIRouter(prefix="/investigations", tags=["Investigations"])
 
 
-def _incident_key(db: Session) -> str:
+def _incident_key(db: Session, org_id: str | None) -> str:
     year = time.strftime("%Y")
     count = db.scalar(select(func.count(Investigation.id))) or 0
     return f"INC-{year}-{int(count) + 1:04d}"
@@ -59,10 +89,20 @@ def _pending_approval_id(db: Session, investigation_id: str) -> str | None:
     return row.id if row else None
 
 
-def _to_detail(db: Session, inv: Investigation) -> InvestigationDetail:
+def _summary(db: Session, inv: Investigation) -> InvestigationSummary:
     creator = db.get(User, inv.created_by) if inv.created_by else None
+    assignee = db.get(User, inv.assigned_to) if inv.assigned_to else None
+    vendor = db.get(Vendor, inv.assigned_vendor_id) if inv.assigned_vendor_id else None
     payload = InvestigationSummary.model_validate(inv).model_dump()
     payload["created_by_name"] = creator.name if creator else "System"
+    payload["assigned_to_name"] = assignee.name if assignee else None
+    payload["assigned_vendor_name"] = vendor.name if vendor else None
+    payload["org_id"] = inv.org_id
+    return InvestigationSummary(**payload)
+
+
+def _to_detail(db: Session, inv: Investigation) -> InvestigationDetail:
+    payload = _summary(db, inv).model_dump()
     return InvestigationDetail(
         **payload,
         request=inv.request,
@@ -90,17 +130,22 @@ def create_investigation(
     user: User = Depends(require("investigation:create")),
 ):
     client_ip = request.client.host if request.client else None
+    org_id = require_org(user)
     if not rate_limiter.allow(f"create:{user.id}"):
         raise HTTPException(status_code=429, detail="Investigation creation rate limit reached")
 
     inv = Investigation(
-        incident_key=_incident_key(db),
+        incident_key=_incident_key(db, org_id),
         request=payload.request,
         business_context=payload.business_context,
         provided_services=payload.affected_services,
         created_by=user.id,
+        org_id=org_id,
         status="created",
-        thread_id=f"{payload.request[:0]}{time.time_ns()}",
+        lifecycle_status="submitted",
+        priority="medium",
+        created_at=time_now(),
+        thread_id=f"inv-{time.time_ns()}",
         plan=[],
         knowledge=[],
         tool_evidence=[],
@@ -110,13 +155,29 @@ def create_investigation(
     db.commit()
     db.refresh(inv)
 
+    record_transition(db, inv, to_status="submitted", actor=user, from_status=None,
+                      note="Service request submitted")
+    notify_org_roles(
+        db, org_id=org_id, roles={"responder", "admin"},
+        title=f"New service request {inv.incident_key}",
+        body=payload.request[:300],
+        type="request_created",
+        link=f"/investigations/{inv.id}",
+    )
     audit(
         db, actor=user.email, actor_role=user.role, action="investigation.create",
-        resource_type="investigation", resource_id=inv.id, ip=client_ip,
+        resource_type="investigation", resource_id=inv.id, ip=client_ip, org_id=org_id,
         detail=f"{inv.incident_key} created",
     )
+    db.commit()
     start_investigation(inv.id)
     return _to_detail(db, inv)
+
+
+def time_now():
+    from datetime import datetime, timezone
+
+    return datetime.now(timezone.utc)
 
 
 @router.get("", response_model=PaginatedInvestigations)
@@ -127,13 +188,21 @@ def list_investigations(
     page_size: int = Query(20, ge=1, le=100),
     status: str | None = None,
     severity: str | None = None,
+    lifecycle_status: str | None = None,
+    assigned: str | None = Query(None, description="me | unassigned | all"),
     q: str | None = None,
 ):
-    stmt = select(Investigation)
+    stmt = investigation_query_for(user)
     if status:
         stmt = stmt.where(Investigation.status == status)
     if severity:
         stmt = stmt.where(Investigation.severity == severity)
+    if lifecycle_status:
+        stmt = stmt.where(Investigation.lifecycle_status == lifecycle_status)
+    if assigned == "me":
+        stmt = stmt.where(Investigation.assigned_to == user.id)
+    elif assigned == "unassigned":
+        stmt = stmt.where(Investigation.assigned_to.is_(None))
     if q:
         needle = f"%{q.strip()[:120]}%"
         stmt = stmt.where(
@@ -149,13 +218,12 @@ def list_investigations(
         .offset((page - 1) * page_size)
         .limit(page_size)
     ).all()
-    items = []
-    for inv in rows:
-        creator = db.get(User, inv.created_by) if inv.created_by else None
-        summary = InvestigationSummary.model_validate(inv).model_dump()
-        summary["created_by_name"] = creator.name if creator else "System"
-        items.append(InvestigationSummary(**summary))
-    return PaginatedInvestigations(items=items, total=int(total), page=page, page_size=page_size)
+    return PaginatedInvestigations(
+        items=[_summary(db, inv) for inv in rows],
+        total=int(total),
+        page=page,
+        page_size=page_size,
+    )
 
 
 @router.get("/{investigation_id}", response_model=InvestigationDetail)
@@ -164,10 +232,7 @@ def get_investigation(
     db: Session = Depends(get_db),
     user: User = Depends(require("investigation:read")),
 ):
-    inv = db.get(Investigation, investigation_id)
-    if inv is None:
-        raise HTTPException(status_code=404, detail="Investigation not found")
-    return _to_detail(db, inv)
+    return _to_detail(db, ensure_investigation(db, user, investigation_id))
 
 
 @router.get("/{investigation_id}/timeline", response_model=TimelineResponse)
@@ -176,17 +241,12 @@ def get_timeline(
     db: Session = Depends(get_db),
     user: User = Depends(require("investigation:read")),
 ):
-    inv = db.get(Investigation, investigation_id)
-    if inv is None:
-        raise HTTPException(status_code=404, detail="Investigation not found")
-
+    inv = ensure_investigation(db, user, investigation_id)
     events = db.scalars(
         select(WorkflowEvent)
         .where(WorkflowEvent.investigation_id == investigation_id)
         .order_by(WorkflowEvent.seq)
     ).all()
-    from ..models import ToolInvocation
-
     invocations = db.scalars(
         select(ToolInvocation)
         .where(ToolInvocation.investigation_id == investigation_id)
@@ -202,6 +262,16 @@ def get_timeline(
         .where(ExecutionRecord.investigation_id == investigation_id)
         .order_by(ExecutionRecord.created_at.desc())
     )
+    transitions = db.scalars(
+        select(StatusTransition)
+        .where(StatusTransition.investigation_id == investigation_id)
+        .order_by(StatusTransition.created_at)
+    ).all()
+    messages = db.scalars(
+        select(InvestigationMessage)
+        .where(InvestigationMessage.investigation_id == investigation_id)
+        .order_by(InvestigationMessage.created_at)
+    ).all()
 
     approval_out = None
     if approval:
@@ -210,6 +280,7 @@ def get_timeline(
         approval_out.can_decide = (
             approval.status == "pending"
             and user.role in {"admin", "approver", "responder"}
+            and inv.created_by != user.id
         )
 
     return TimelineResponse(
@@ -218,6 +289,8 @@ def get_timeline(
         tool_invocations=[ToolInvocationOut.model_validate(t) for t in invocations],
         approval=approval_out,
         execution=ExecutionOut.model_validate(execution) if execution else None,
+        transitions=[StatusTransitionOut.model_validate(t) for t in transitions],
+        messages=[MessageOut.model_validate(m) for m in messages],
     )
 
 
@@ -231,12 +304,11 @@ def stream_events(
 ):
     """Server-Sent Events stream of persisted workflow events.
 
-    The client authenticates with its normal bearer token (fetch-based SSE), so no
-    credentials ever appear in a URL.
+    Authorization is checked before the stream opens; the client authenticates
+    with its normal bearer token (fetch-based SSE), so no credentials appear in
+    the URL.
     """
-    inv = db.get(Investigation, investigation_id)
-    if inv is None:
-        raise HTTPException(status_code=404, detail="Investigation not found")
+    ensure_investigation(db, user, investigation_id)
 
     async def event_generator():
         last_id = since
@@ -310,16 +382,23 @@ def cancel_investigation(
     db: Session = Depends(get_db),
     user: User = Depends(require("investigation:cancel")),
 ):
-    inv = db.get(Investigation, investigation_id)
-    if inv is None:
-        raise HTTPException(status_code=404, detail="Investigation not found")
+    inv = ensure_investigation(db, user, investigation_id)
     status = cancel_workflow(investigation_id)
+    record_transition(db, inv, to_status="closed", actor=user,
+                      note="Request cancelled by requester or operator")
+    notify(
+        db, user_id=inv.created_by, org_id=inv.org_id,
+        title=f"{inv.incident_key} was cancelled",
+        body="The service request was cancelled. No further workflow actions will execute.",
+        type="request_cancelled", link=f"/investigations/{inv.id}",
+    )
     audit(
         db, actor=user.email, actor_role=user.role, action="investigation.cancel",
         resource_type="investigation", resource_id=investigation_id,
-        ip=request.client.host if request.client else None,
+        ip=request.client.host if request.client else None, org_id=inv.org_id,
         detail=f"status={status}",
     )
+    db.commit()
     return CancelResponse(id=investigation_id, status=status,
                           message="Investigation cancelled. No further actions will execute.")
 
@@ -329,11 +408,11 @@ def clarify(
     investigation_id: str,
     payload: dict,
     db: Session = Depends(get_db),
-    user: User = Depends(require("investigation:resume")),
+    user: User = Depends(require("investigation:read")),
 ):
-    inv = db.get(Investigation, investigation_id)
-    if inv is None:
-        raise HTTPException(status_code=404, detail="Investigation not found")
+    inv = ensure_investigation(db, user, investigation_id)
+    if role_of(user) not in {"customer", "responder", "admin"}:
+        raise HTTPException(status_code=403, detail="Your role cannot provide clarification")
     clarification = str(payload.get("clarification", "")).strip()
     if len(clarification) < 8:
         raise HTTPException(status_code=422, detail="Provide at least a sentence of clarification")
@@ -341,11 +420,18 @@ def clarify(
         resume_after_clarification(investigation_id, clarification[:1500])
     except RuntimeError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+    db.add(
+        InvestigationMessage(
+            investigation_id=inv.id, org_id=inv.org_id, author_id=user.id,
+            author_name=user.name, author_role=role_of(user), body=clarification[:3000],
+        )
+    )
     audit(
         db, actor=user.email, actor_role=user.role, action="investigation.clarify",
-        resource_type="investigation", resource_id=investigation_id,
+        resource_type="investigation", resource_id=investigation_id, org_id=inv.org_id,
         detail=clarification[:300],
     )
+    db.commit()
     return ResumeResponse(id=investigation_id, status="resumed",
                           message="Clarification applied. Investigation resuming.")
 
@@ -357,9 +443,7 @@ def download_report(
     db: Session = Depends(get_db),
     user: User = Depends(require("investigation:read")),
 ):
-    inv = db.get(Investigation, investigation_id)
-    if inv is None:
-        raise HTTPException(status_code=404, detail="Investigation not found")
+    inv = ensure_investigation(db, user, investigation_id)
     if not inv.report:
         raise HTTPException(status_code=409, detail="The report is not ready yet")
 
@@ -369,6 +453,7 @@ def download_report(
             f"# {inv.incident_key} — {inv.title}",
             "",
             f"**Severity:** {inv.severity.upper()} · **Resolution status:** {report.get('resolution_status')}",
+            f"**Lifecycle:** {inv.lifecycle_status} · **Priority:** {inv.priority}",
             "",
             "## Executive summary",
             report.get("executive_summary", ""),
@@ -406,16 +491,9 @@ def download_report(
 def resume_investigation(
     investigation_id: str,
     db: Session = Depends(get_db),
-    user: User = Depends(require("investigation:resume")),
+    user: User = Depends(require("investigation:read")),
 ):
-    """Resume is driven by the approval or clarification endpoints.
-
-    This endpoint reports the correct next action instead of silently restarting
-    a workflow (which could duplicate execution).
-    """
-    inv = db.get(Investigation, investigation_id)
-    if inv is None:
-        raise HTTPException(status_code=404, detail="Investigation not found")
+    inv = ensure_investigation(db, user, investigation_id)
     if inv.status == "awaiting_approval":
         return ResumeResponse(id=inv.id, status=inv.status,
                               message="Submit a decision via POST /approvals/{id}/decision")
@@ -424,3 +502,167 @@ def resume_investigation(
                               message="Provide clarification via POST /investigations/{id}/clarify")
     return ResumeResponse(id=inv.id, status=inv.status,
                           message="Nothing to resume; the workflow is not paused.")
+
+
+# --------------------------------------------------------------------------- #
+# Lifecycle, assignment & collaboration
+# --------------------------------------------------------------------------- #
+@router.get("/{investigation_id}/transitions", response_model=list[StatusTransitionOut])
+def list_transitions(
+    investigation_id: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(require("investigation:read")),
+):
+    inv = ensure_investigation(db, user, investigation_id)
+    rows = db.scalars(
+        select(StatusTransition)
+        .where(StatusTransition.investigation_id == inv.id)
+        .order_by(StatusTransition.created_at)
+    ).all()
+    return [StatusTransitionOut.model_validate(r) for r in rows]
+
+
+@router.post("/{investigation_id}/transition", response_model=StatusTransitionOut)
+def transition_status(
+    investigation_id: str,
+    payload: LifecycleTransitionRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(require("investigation:read")),
+):
+    inv = ensure_investigation(db, user, investigation_id)
+    target = payload.to_status.strip().lower()
+    if target not in LIFECYCLE_STATES:
+        raise HTTPException(status_code=422, detail=f"Unknown lifecycle status '{target}'")
+    if not can_transition(user, inv, target):
+        raise HTTPException(
+            status_code=403,
+            detail=f"Role '{role_of(user)}' cannot move this request from "
+                   f"'{inv.lifecycle_status}' to '{target}'",
+        )
+    row = record_transition(db, inv, to_status=target, actor=user, note=payload.note)
+    notify(
+        db, user_id=inv.created_by, org_id=inv.org_id,
+        title=f"{inv.incident_key} is now {target.replace('_', ' ')}",
+        body=payload.note or "The service request lifecycle was updated.",
+        type="status_change", link=f"/investigations/{inv.id}",
+    )
+    audit(
+        db, actor=user.email, actor_role=user.role, action="investigation.transition",
+        resource_type="investigation", resource_id=inv.id, org_id=inv.org_id,
+        detail=f"{row.from_status} -> {row.to_status}",
+        ip=request.client.host if request.client else None,
+    )
+    db.commit()
+    db.refresh(row)
+    return StatusTransitionOut.model_validate(row)
+
+
+@router.post("/{investigation_id}/assign", response_model=InvestigationDetail)
+def assign_investigation(
+    investigation_id: str,
+    payload: AssignmentRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(require("investigation:assign")),
+):
+    inv = ensure_investigation(db, user, investigation_id)
+    if payload.assigned_to is not None:
+        assignee = db.get(User, payload.assigned_to)
+        if (
+            assignee is None
+            or assignee.org_id != inv.org_id
+            or normalize_role(assignee.role) not in {"responder", "admin"}
+        ):
+            raise HTTPException(status_code=422, detail="Assignee must be a responder in this organisation")
+        inv.assigned_to = assignee.id
+    if payload.assigned_vendor_id is not None:
+        vendor = db.get(Vendor, payload.assigned_vendor_id)
+        if vendor is None or vendor.org_id != inv.org_id:
+            raise HTTPException(status_code=422, detail="Vendor does not belong to this organisation")
+        inv.assigned_vendor_id = vendor.id
+    if payload.priority is not None:
+        inv.priority = payload.priority
+    if inv.lifecycle_status == "submitted":
+        record_transition(db, inv, to_status="triaged", actor=user, note="Assigned for investigation")
+    notify(
+        db, user_id=inv.created_by, org_id=inv.org_id,
+        title=f"{inv.incident_key} was assigned",
+        body=payload.note or "A responder or vendor is now working on your request.",
+        type="assignment", link=f"/investigations/{inv.id}",
+    )
+    if inv.assigned_to:
+        notify(
+            db, user_id=inv.assigned_to, org_id=inv.org_id,
+            title=f"You were assigned {inv.incident_key}",
+            body=inv.request[:300], type="assignment", link=f"/investigations/{inv.id}",
+        )
+    audit(
+        db, actor=user.email, actor_role=user.role, action="investigation.assign",
+        resource_type="investigation", resource_id=inv.id, org_id=inv.org_id,
+        detail=f"assigned_to={inv.assigned_to} vendor={inv.assigned_vendor_id} priority={inv.priority}",
+        ip=request.client.host if request.client else None,
+    )
+    db.commit()
+    db.refresh(inv)
+    return _to_detail(db, inv)
+
+
+@router.get("/{investigation_id}/messages", response_model=list[MessageOut])
+def list_messages(
+    investigation_id: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(require("investigation:read")),
+):
+    inv = ensure_investigation(db, user, investigation_id)
+    rows = db.scalars(
+        select(InvestigationMessage)
+        .where(InvestigationMessage.investigation_id == inv.id)
+        .order_by(InvestigationMessage.created_at)
+    ).all()
+    return [MessageOut.model_validate(r) for r in rows]
+
+
+@router.post("/{investigation_id}/messages", response_model=MessageOut, status_code=201)
+def post_message(
+    investigation_id: str,
+    payload: MessageCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(require("request:comment")),
+):
+    inv = ensure_investigation(db, user, investigation_id)
+    row = InvestigationMessage(
+        investigation_id=inv.id, org_id=inv.org_id, author_id=user.id,
+        author_name=user.name, author_role=role_of(user), body=payload.body.strip(),
+    )
+    db.add(row)
+    recipients: set[str] = set()
+    if inv.created_by and inv.created_by != user.id:
+        recipients.add(inv.created_by)
+    if inv.assigned_to and inv.assigned_to != user.id:
+        recipients.add(inv.assigned_to)
+    if inv.assigned_vendor_id:
+        vendor_users = db.scalars(
+            select(User).where(
+                User.org_id == inv.org_id,
+                User.vendor_id == inv.assigned_vendor_id,
+                User.is_active.is_(True),
+            )
+        ).all()
+        recipients.update(u.id for u in vendor_users if u.id != user.id)
+    for recipient in recipients:
+        notify(
+            db, user_id=recipient, org_id=inv.org_id,
+            title=f"New message on {inv.incident_key}",
+            body=f"{user.name}: {payload.body[:400]}",
+            type="message", link=f"/investigations/{inv.id}",
+        )
+    audit(
+        db, actor=user.email, actor_role=user.role, action="investigation.message",
+        resource_type="investigation", resource_id=inv.id, org_id=inv.org_id,
+        ip=request.client.host if request.client else None,
+    )
+    db.commit()
+    db.refresh(row)
+    return MessageOut.model_validate(row)

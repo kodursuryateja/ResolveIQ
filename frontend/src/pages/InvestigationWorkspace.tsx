@@ -21,6 +21,7 @@ import {
   PlayCircle,
   RefreshCw,
   Search,
+  Send,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
@@ -29,6 +30,7 @@ import {
   Terminal,
   Timer,
   UserCheck,
+  Users,
   Wifi,
   WifiOff,
   XCircle,
@@ -46,6 +48,7 @@ import {
   ErrorNotice,
   Label,
   ProgressBar,
+  Select,
   Skeleton,
   Spinner,
   Textarea,
@@ -54,6 +57,7 @@ import {
   ClaimRow,
   EvidenceCard,
   KeyValue,
+  LifecycleBadge,
   ResolutionBadge,
   SectionTitle,
   SeverityBadge,
@@ -115,7 +119,7 @@ const PHASES = [
   { key: "reporting", label: "Report" },
 ];
 
-type Tab = "timeline" | "evidence" | "report";
+type Tab = "timeline" | "evidence" | "report" | "conversation";
 
 export function InvestigationWorkspacePage() {
   const { id } = useParams<{ id: string }>();
@@ -136,6 +140,12 @@ export function InvestigationWorkspacePage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [claimsOpen, setClaimsOpen] = useState(false);
   const [autoScroll, setAutoScroll] = useState(true);
+  const [messageBody, setMessageBody] = useState("");
+  const [sendingMessage, setSendingMessage] = useState(false);
+  const [assignees, setAssignees] = useState<Array<{ id: string; name: string; role: string }>>([]);
+  const [assignValue, setAssignValue] = useState("");
+  const [priorityValue, setPriorityValue] = useState("medium");
+  const [savingAssignment, setSavingAssignment] = useState(false);
   const feedRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
@@ -206,6 +216,20 @@ export function InvestigationWorkspacePage() {
   const hypotheses: Hypothesis[] = investigation?.hypotheses ?? [];
   const plan: PlanTask[] = investigation?.plan ?? [];
 
+  // Assignment controls are only offered to roles the API allows to assign.
+  useEffect(() => {
+    if (!has("investigation:assign")) return;
+    api<Array<{ id: string; name: string; role: string }>>("/admin/users?limit=200")
+      .then((rows) => setAssignees(rows.filter((row) => row.role === "responder" || row.role === "admin")))
+      .catch(() => setAssignees([]));
+  }, [has]);
+
+  useEffect(() => {
+    if (!investigation) return;
+    setAssignValue(investigation.assigned_to ?? "");
+    setPriorityValue(investigation.priority ?? "medium");
+  }, [investigation?.id]);
+
   const phaseIndex = useMemo(() => {
     if (status === "completed" || status === "partially_completed" || status === "rejected") return PHASES.length;
     const index = PHASES.findIndex((p) => p.key === status);
@@ -268,8 +292,42 @@ export function InvestigationWorkspacePage() {
     }
   };
 
-  const download = async (format: "json" | "md") => {
-    if (!id || !investigation) return;
+  const sendMessage = async () => {
+    if (!id || messageBody.trim().length === 0) return;
+    setSendingMessage(true);
+    setActionError(null);
+    try {
+      await api(`/investigations/${id}/messages`, {
+        method: "POST",
+        body: { body: messageBody.trim() },
+      });
+      setMessageBody("");
+      await load(true);
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : "Your message could not be sent.");
+    } finally {
+      setSendingMessage(false);
+    }
+  };
+
+  const saveAssignment = async () => {
+    if (!id) return;
+    setSavingAssignment(true);
+    setActionError(null);
+    try {
+      await api(`/investigations/${id}/assign`, {
+        method: "POST",
+        body: { assigned_to: assignValue || null, priority: priorityValue },
+      });
+      await load(true);
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : "The assignment could not be saved.");
+    } finally {
+      setSavingAssignment(false);
+    }
+  };
+
+  const download = async (format: "json" | "md") => {    if (!id || !investigation) return;
     try {
       const response = await fetch(`${apiBase}/investigations/${id}/report?format=${format}`, {
         headers: { Authorization: `Bearer ${getToken() ?? ""}` },
@@ -323,6 +381,19 @@ export function InvestigationWorkspacePage() {
         <span className="mono text-slate-400">{investigation.incident_key}</span>
       </div>
 
+      <div className="mb-2 flex flex-wrap items-center gap-1.5">
+        <LifecycleBadge status={investigation.lifecycle_status} />
+        <StatusBadge status={status} />
+        <SeverityBadge severity={investigation.severity} />
+        <Badge tone="neutral">{titleCase(investigation.request_type)}</Badge>
+        <Badge tone={investigation.priority === "critical" || investigation.priority === "high" ? "critical" : "warning"}>
+          {investigation.priority} priority
+        </Badge>
+        <span className="text-[11px] text-slate-500">
+          Assigned to {investigation.assigned_to_name ?? investigation.assigned_vendor_name ?? "nobody yet"}
+        </span>
+      </div>
+
       <PageHeader
         eyebrow={`${titleCase(investigation.incident_type)} · ${investigation.mode} mode`}
         title={investigation.title}
@@ -367,6 +438,9 @@ export function InvestigationWorkspacePage() {
               <KeyValue label="Incident">{investigation.incident_key}</KeyValue>
               <KeyValue label="Opened">{formatDate(investigation.created_at)}</KeyValue>
               <KeyValue label="Owner">{investigation.created_by_name}</KeyValue>
+              <KeyValue label="Lifecycle">{titleCase(investigation.lifecycle_status.replace(/_/g, " "))}</KeyValue>
+              <KeyValue label="Assignee">{investigation.assigned_to_name ?? investigation.assigned_vendor_name ?? "Unassigned"}</KeyValue>
+              <KeyValue label="Priority">{investigation.priority}</KeyValue>
               <KeyValue label="Steps">{investigation.steps}</KeyValue>
               <KeyValue label="Replans">{investigation.replans}</KeyValue>
               <KeyValue label="LLM calls">{investigation.llm_calls}</KeyValue>
@@ -462,6 +536,7 @@ export function InvestigationWorkspacePage() {
                       ["timeline", "Timeline", <PlayCircle className="h-3.5 w-3.5" />],
                       ["evidence", "Evidence", <BookOpen className="h-3.5 w-3.5" />],
                       ["report", "Report", <FileText className="h-3.5 w-3.5" />],
+                      ["conversation", "Conversation", <MessageSquare className="h-3.5 w-3.5" />],
                     ] as const
                   ).map(([key, label, icon]) => (
                     <button
@@ -568,6 +643,50 @@ export function InvestigationWorkspacePage() {
                 <ReportTab investigation={investigation} execution={execution} />
               </div>
             ) : null}
+
+            {tab === "conversation" ? (
+              <div className="flex max-h-[calc(100vh-320px)] min-h-[440px] flex-col">
+                <div className="flex-1 space-y-3 overflow-y-auto p-5">
+                  {(timeline?.messages ?? []).length === 0 ? (
+                    <EmptyState
+                      icon={<MessageSquare className="h-5 w-5" />}
+                      title="No messages yet"
+                      description="Ask the responder a question or add context. Messages are visible to everyone who can access this request."
+                    />
+                  ) : (
+                    (timeline?.messages ?? []).map((message) => (
+                      <div key={message.id} className="rounded-xl border border-border bg-white p-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-[12px] font-semibold text-storm">{message.author_name}</p>
+                          <div className="flex items-center gap-1.5">
+                            <Badge tone="sky">{titleCase(message.author_role)}</Badge>
+                            <span className="text-[10px] text-slate-400">{formatDate(message.created_at)}</span>
+                          </div>
+                        </div>
+                        <p className="mt-1 whitespace-pre-wrap break-words text-[12px] leading-relaxed text-slate-600">{message.body}</p>
+                      </div>
+                    ))
+                  )}
+                </div>
+                {has("request:comment") ? (
+                  <div className="border-t border-border p-3">
+                    <Textarea
+                      value={messageBody}
+                      onChange={(e) => setMessageBody(e.target.value)}
+                      placeholder="Add context or ask a question…"
+                      className="min-h-[72px]"
+                      aria-label="Message body"
+                    />
+                    <div className="mt-2 flex items-center justify-between">
+                      <span className="text-[10.5px] text-slate-400">Tenant-scoped, in-app only.</span>
+                      <Button size="sm" loading={sendingMessage} onClick={sendMessage} disabled={messageBody.trim().length === 0}>
+                        <Send className="h-3.5 w-3.5" /> Send
+                      </Button>
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
           </Card>
         </div>
 
@@ -630,6 +749,66 @@ export function InvestigationWorkspacePage() {
                     {approval.decision_note ? <p className="mt-1 italic">“{approval.decision_note}”</p> : null}
                   </div>
                 )}
+              </CardBody>
+            </Card>
+          ) : null}
+
+          <Card>
+            <CardHeader
+              title="Lifecycle"
+              subtitle="Every transition is persisted"
+              icon={<GitBranch className="h-4 w-4" />}
+              action={<LifecycleBadge status={investigation.lifecycle_status} />}
+            />
+            <CardBody className="pt-3">
+              {(timeline?.transitions ?? []).length === 0 ? (
+                <p className="text-[11.5px] text-slate-500">No lifecycle transitions recorded yet.</p>
+              ) : (
+                <ol className="space-y-2">
+                  {(timeline?.transitions ?? []).map((transition) => (
+                    <li key={transition.id} className="flex gap-2.5">
+                      <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-steel" />
+                      <div className="min-w-0">
+                        <p className="text-[11.5px] font-medium text-storm">
+                          {transition.from_status ? `${titleCase(transition.from_status.replace(/_/g, " "))} → ` : ""}
+                          {titleCase(transition.to_status.replace(/_/g, " "))}
+                        </p>
+                        {transition.note ? <p className="text-[11px] leading-relaxed text-slate-600">{transition.note}</p> : null}
+                        <p className="mt-0.5 text-[10px] text-slate-400">
+                          {transition.actor_name ?? "System"} · {formatDate(transition.created_at)}
+                        </p>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </CardBody>
+          </Card>
+
+          {has("investigation:assign") ? (
+            <Card>
+              <CardHeader title="Assignment" subtitle="Responder scope and priority" icon={<Users className="h-4 w-4" />} />
+              <CardBody className="space-y-2.5 pt-4">
+                <div>
+                  <Label htmlFor="assignee">Assignee</Label>
+                  <Select id="assignee" value={assignValue} onChange={(e) => setAssignValue(e.target.value)}>
+                    <option value="">Unassigned</option>
+                    {assignees.map((member) => (
+                      <option key={member.id} value={member.id}>{member.name}</option>
+                    ))}
+                  </Select>
+                </div>
+                <div>
+                  <Label htmlFor="priority">Priority</Label>
+                  <Select id="priority" value={priorityValue} onChange={(e) => setPriorityValue(e.target.value)}>
+                    {["low", "medium", "high", "critical"].map((value) => (
+                      <option key={value} value={value}>{titleCase(value)}</option>
+                    ))}
+                  </Select>
+                </div>
+                <Button size="sm" className="w-full" loading={savingAssignment} onClick={saveAssignment}>
+                  Save assignment
+                </Button>
               </CardBody>
             </Card>
           ) : null}

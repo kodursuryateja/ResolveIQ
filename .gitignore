@@ -30,6 +30,7 @@ dist/
 coverage/
 playwright-report/
 test-results/
+frontend/playwright.local.ts
 *.tsbuildinfo
 
 # ---- logs ----

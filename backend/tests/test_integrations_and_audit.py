@@ -23,7 +23,7 @@ def test_settings_response_never_leaks_secrets(client, tokens):
     body = response.json()
     assert body["llm_configured"] is False
     assert body["live_network_enabled"] is False
-    assert body["roles"] == ["admin", "approver", "responder", "requester", "viewer"]
+    assert body["roles"] == ["customer", "admin", "responder", "approver", "vendor"]
     assert "critical" in body["risk_matrix"]
 
 
@@ -63,7 +63,7 @@ def test_connectivity_check_runs_real_checks(client, tokens):
 
 
 def test_audit_access_control_and_contents(client, tokens):
-    assert client.get("/api/audit", headers=tokens["viewer"]).status_code == 403
+    assert client.get("/api/audit", headers=tokens["customer"]).status_code == 403
     response = client.get("/api/audit?limit=50", headers=tokens["admin"])
     assert response.status_code == 200
     entries = response.json()

@@ -25,6 +25,76 @@ class UserOut(BaseModel):
     name: str
     role: str
     is_active: bool
+    org_id: str | None = None
+    org_name: str | None = None
+    vendor_id: str | None = None
+    title: str | None = None
+    phone: str | None = None
+    timezone: str | None = None
+    is_demo: bool = False
+    last_login_at: datetime | None = None
+
+
+class RegisterRequest(BaseModel):
+    name: str = Field(min_length=2, max_length=160)
+    email: str = Field(min_length=5, max_length=255)
+    password: str = Field(min_length=10, max_length=200)
+    organization_code: str = Field(min_length=3, max_length=64)
+    title: str | None = Field(default=None, max_length=160)
+
+
+class ProfileUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=160)
+    title: str | None = Field(default=None, max_length=160)
+    phone: str | None = Field(default=None, max_length=40)
+    timezone: str | None = Field(default=None, max_length=64)
+
+
+class PasswordChange(BaseModel):
+    current_password: str = Field(min_length=1, max_length=200)
+    new_password: str = Field(min_length=10, max_length=200)
+
+
+class SessionOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    created_at: datetime
+    expires_at: datetime
+    revoked_at: datetime | None
+    ip: str | None
+    user_agent: str | None
+    last_seen_at: datetime | None
+
+
+class OrganizationOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    name: str
+    slug: str
+    plan_code: str
+    status: str
+    is_demo: bool
+
+
+class AdminOrganizationOut(OrganizationOut):
+    registration_code: str
+
+
+class AdminUserCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=160)
+    email: str = Field(min_length=5, max_length=255)
+    password: str = Field(min_length=10, max_length=200)
+    role: Literal["customer", "admin", "responder", "approver", "vendor"]
+    title: str | None = Field(default=None, max_length=160)
+    vendor_id: str | None = None
+
+
+class AdminUserUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=160)
+    role: Literal["customer", "admin", "responder", "approver", "vendor"] | None = None
+    title: str | None = Field(default=None, max_length=160)
+    is_active: bool | None = None
+    vendor_id: str | None = None
 
 
 class TokenResponse(BaseModel):
@@ -72,6 +142,14 @@ class InvestigationSummary(BaseModel):
     business_impact: str | None
     affected_services: list[str]
     resolution_status: str
+    lifecycle_status: str = "submitted"
+    priority: str = "medium"
+    request_type: str = "incident"
+    org_id: str | None = None
+    assigned_to: str | None = None
+    assigned_to_name: str | None = None
+    assigned_vendor_id: str | None = None
+    assigned_vendor_name: str | None = None
     mode: str
     replans: int
     steps: int
@@ -137,6 +215,8 @@ class TimelineResponse(BaseModel):
     tool_invocations: list[ToolInvocationOut]
     approval: "ApprovalOut | None" = None
     execution: "ExecutionOut | None" = None
+    transitions: list["StatusTransitionOut"] = Field(default_factory=list)
+    messages: list["MessageOut"] = Field(default_factory=list)
 
 
 class CancelResponse(BaseModel):
@@ -226,6 +306,8 @@ class DocumentOut(BaseModel):
     chunk_count: int
     is_seed: bool
     is_fictional: bool
+    org_id: str | None = None
+    visibility: str = "org"
     error: str | None
     created_at: datetime
 
@@ -389,6 +471,88 @@ class PaginatedInvestigations(BaseModel):
 class MessageResponse(BaseModel):
     message: str
     detail: dict[str, Any] | None = None
+
+
+class NotificationOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    type: str
+    title: str
+    body: str
+    link: str | None
+    read_at: datetime | None
+    created_at: datetime
+
+
+class UnreadCount(BaseModel):
+    unread: int
+
+
+class StatusTransitionOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    from_status: str | None
+    to_status: str
+    note: str | None
+    actor_name: str | None
+    actor_role: str | None
+    created_at: datetime
+
+
+class LifecycleTransitionRequest(BaseModel):
+    to_status: str
+    note: str | None = Field(default=None, max_length=1200)
+
+
+class AssignmentRequest(BaseModel):
+    assigned_to: str | None = None
+    assigned_vendor_id: str | None = None
+    priority: Literal["critical", "high", "medium", "low"] | None = None
+    note: str | None = Field(default=None, max_length=600)
+
+
+class MessageCreate(BaseModel):
+    body: str = Field(min_length=1, max_length=3000)
+
+
+class MessageOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    investigation_id: str
+    author_name: str
+    author_role: str
+    body: str
+    created_at: datetime
+
+
+class VendorOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    name: str
+    service_category: str
+    contact_email: str | None
+    status: str
+    is_demo: bool
+
+
+class VendorCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=160)
+    service_category: str = Field(default="infrastructure", max_length=80)
+    contact_email: str | None = Field(default=None, max_length=255)
+
+
+class BillingSummary(BaseModel):
+    organization: OrganizationOut
+    plan_code: str
+    plan_name: str
+    status: str
+    included_seats: int
+    included_requests: int
+    seats_used: int
+    requests_used: int
+    payment_processing: bool = False
+    notice: str
+    invoices: list[dict] = Field(default_factory=list)
 
 
 TimelineResponse.model_rebuild()

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import logging
 import sqlite3
+import threading
 from pathlib import Path
 
 from langgraph.checkpoint.sqlite import SqliteSaver
@@ -29,6 +30,7 @@ logger = logging.getLogger("resolveiq.graph")
 
 _checkpointer: SqliteSaver | None = None
 _graph = None
+_build_lock = threading.Lock()
 
 
 def get_checkpointer() -> SqliteSaver:
@@ -232,5 +234,7 @@ def build_graph():
 def get_graph():
     global _graph
     if _graph is None:
-        _graph = build_graph()
+        with _build_lock:
+            if _graph is None:
+                _graph = build_graph()
     return _graph

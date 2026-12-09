@@ -2,12 +2,15 @@
 
 **Agentic AI for enterprise IT incident investigation and resolution.**
 
-ResolveIQ turns a business-language complaint into a stateful, evidence-backed
-investigation: it interprets the request, builds a plan, retrieves internal
-runbooks, calls real diagnostic APIs, forms evidence-linked hypotheses, verifies
-every factual claim, and pauses for a human before any state-changing action.
-The interface never presents a recommendation as an executed or verified fix
-unless the backend can prove it.
+ResolveIQ is a **multi-tenant enterprise platform** with five role-specific
+workspaces — customer, administrator, IT responder, approver and vendor — built
+around a stateful, evidence-backed investigation engine. It interprets a
+business-language request, builds a plan, retrieves internal runbooks, calls real
+diagnostic APIs, forms evidence-linked hypotheses, verifies every factual claim,
+and pauses for a human before any state-changing action. On top of that, every
+request carries a persisted service-request lifecycle, tenant-scoped ownership,
+assignment, conversation and audit history. The interface never presents a
+recommendation as an executed or verified fix unless the backend can prove it.
 
 > The seeded knowledge base, incident history and GitHub integration are
 > deliberately fictional and labelled as demonstration data throughout the UI.
@@ -26,6 +29,8 @@ unless the backend can prove it.
 | Recommended ≠ executed ≠ verified | Three separate fields (`recommended_remediation`, execution record, `resolution_status`) and a dedicated verification result. The demo GitHub adapter returns `verified: false`, producing `demo_execution_unverified`. |
 | Hallucinations are removed, not hidden | Claim-level verification checks citation existence, content overlap and contradiction against tool output; unsupported claims are struck from the report. |
 | Metrics are measured or null | Evaluation reports `null` (rendered as “Unavailable”) when a denominator is zero. No placeholder scores. |
+| Tenant isolation is server-side | Every list, detail, timeline, SSE stream, report, download, notification, approval and billing response is scoped by the authenticated user's organisation, ownership or vendor assignment. Cross-tenant reads return 404. |
+| Privileged roles cannot be self-assigned | Public registration only creates a `customer` account inside the organisation matching the join code. Admin, approver, responder and vendor accounts are created by an organisation administrator. |
 
 ---
 
@@ -33,9 +38,14 @@ unless the backend can prove it.
 
 ```
 React 18 + TypeScript + Vite + Tailwind + Framer Motion + Recharts
-        │  fetch + bearer auth + SSE
+        │  fetch + bearer auth + SSE (token never in the URL)
         ▼
 FastAPI + Pydantic + SQLAlchemy
+        │
+        ├── Auth & tenancy: PBKDF2 passwords, JWT sessions, five roles,
+        │     org scoping, ownership/assignment checks, revocable token version
+        │
+        ├── Service-request lifecycle (persisted transitions) + audit + notifications
         │
         ├── LangGraph state machine (SQLite checkpointer, resumable interrupts)
         │     interpret → plan → retrieve → diagnose → analyse
@@ -57,17 +67,28 @@ Full detail: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ---
 
-## The nine pages
+## Role-specific workspaces
 
-1. **Command Center** — live operational state, pending approvals, integration health, evaluation summary.
-2. **New Investigation** — business-language intake with optional services and business context.
-3. **Live Investigation Workspace** — flagship three-panel view: timeline / evidence / report, with the approval gate, verification and resolution state.
-4. **Knowledge Base** — upload, index, preview and search enterprise documents with citations.
-5. **Approval Center** — queued decisions with risk, parameters hash, expected outcome and audit history.
-6. **Incident History** — filterable archive with severity, status and measured durations.
-7. **Evaluation Lab** — real dataset, per-case assertions, honest metric definitions and run history.
-8. **Audit Logs** — immutable operational record with actor, outcome and redacted detail.
-9. **Settings** — read-only configuration, integration checks, tool registry, RBAC and risk matrix.
+Signing in redirects every user to a dashboard built for their role and nothing
+else: navigation, metrics, queues and quick actions all differ.
+
+| Role | Landing dashboard | What they can do |
+|---|---|---|
+| **Customer / business user** | Personal request summary | Raise a service request, follow its lifecycle, reply in the conversation, close resolved requests. Cannot see other users' requests or any admin surface. |
+| **Administrator** | Organisation control room | Manage organisation members and vendors, review plan/usage, inspect audit trail and settings, oversee every request in the tenant. |
+| **IT responder** | Responder command centre | Work assigned and unassigned requests, triage, assign to responders/vendors, set priority, run the agentic investigation, comment. |
+| **Approver / IT manager** | Approval desk | Decide risk-scoped approvals, review verification evidence, monitor SLA and lifecycle state. Cannot raise requests for another user. |
+| **Vendor / service provider** | Vendor workspace | See only requests assigned to their vendor, comment, and move work forward. No billing, user management or request creation. |
+
+Shared pages: **New Investigation**, **Live Investigation Workspace** (three-panel
+timeline / evidence / report plus lifecycle history and conversation), **Approval
+Center**, **Incident History** (service-request register), **Knowledge Base**,
+**Evaluation Lab**, **Audit Logs**, **Settings**, **Notifications**, **Profile**,
+and the administrator-only **Organisation console** and **Billing**
+(demonstration only, payments disabled).
+
+All authorisation is enforced by the API. Frontend route guards exist only to
+avoid showing dead ends.
 
 ---
 
@@ -94,18 +115,26 @@ The API docs are at <http://localhost:8000/api/docs>.
 
 ### Demo accounts
 
-Password for all seeded accounts: `ResolveIQ!2026`
+Two fictional tenants are seeded to prove isolation: **Northwind Retail** and
+**Contoso Health**. Password for all seeded accounts: `ResolveIQ!2026`.
 
-| Role | Email | Can approve |
-|---|---|---|
-| admin | `admin@resolveiq.demo` | everything up to critical |
-| approver | `approver@resolveiq.demo` | low/medium/high |
-| responder | `responder@resolveiq.demo` | low/medium |
-| requester | `requester@resolveiq.demo` | no |
-| viewer | `viewer@resolveiq.demo` | no (read-only) |
+| Role | Email | Organisation | Can approve |
+|---|---|---|---|
+| admin | `admin@resolveiq.demo` | Northwind Retail | everything up to critical |
+| approver | `approver@resolveiq.demo` | Northwind Retail | low/medium/high |
+| responder | `responder@resolveiq.demo` | Northwind Retail | low/medium |
+| customer | `customer@resolveiq.demo` | Northwind Retail | no |
+| vendor | `vendor@resolveiq.demo` | Acme Cloud Services (Northwind) | no |
+| admin | `admin@contoso.demo` | Contoso Health | everything in Contoso only |
+| customer | `customer@contoso.demo` | Contoso Health | no |
 
-Demo users are only created when `SEED_DEMO_USERS=true`. The credential listing
-endpoint is disabled in production.
+Registration join codes: `RESOLVEIQ-NORTHWIND` and `RESOLVEIQ-CONTOSO`.
+
+Demo users and the labelled credential chooser only exist when
+`SEED_DEMO_USERS=true` (as shipped for the review stack). Set it to `false` —
+mandatory before handling real data — and the account-listing endpoint returns
+nothing. The login form never pre-fills credentials; choosing a demo account is
+an explicit click.
 
 ---
 
@@ -173,22 +202,25 @@ non-sensitive runtime values.
 ## Testing
 
 ```bash
-# Backend — 41 tests (auth, RBAC, RAG, workflow, approval, verification, evaluation, audit)
+# Backend — 52 tests (auth, RBAC, tenancy, lifecycle, RAG, workflow,
+# approval, verification, evaluation, audit)
 cd backend
 python -m pytest tests -q
 
-# Frontend unit/component — 10 tests
+# Frontend unit/component — 12 tests
 cd frontend
 npm test
 
-# End-to-end — 2 Playwright journeys against the real API
+# End-to-end — 3 Playwright journeys against the real API
 npm run build
 # start the backend on :8000 (it serves frontend/dist)
 npx playwright test
 ```
 
-The E2E suite logs in, visits all nine pages, creates a real investigation, waits
-for the genuine approval interrupt, approves it, and asserts the UI reports
+The E2E suite signs in as all five roles and asserts each lands on its own
+dashboard with its own navigation, visits every shared page plus the 404, then
+creates a real investigation as a customer, approves it as a different
+administrator (separation of duties), and asserts the UI reports
 `Demo execution · unverified` rather than claiming success.
 
 ---
@@ -211,13 +243,15 @@ stores every run. Metrics are computed from actual persisted output:
 ## Project layout
 
 ```
-backend/        FastAPI app, LangGraph agents, tools, RAG, evaluation, tests
-frontend/       React SPA, nine pages, design system, Vitest + Playwright
-docs/           Architecture notes
+backend/        FastAPI app, auth/tenancy, LangGraph agents, tools, RAG, evaluation, tests
+frontend/       React SPA, five role dashboards + shared pages, Vitest + Playwright
+docs/           Architecture, verification notes, screenshots, reference images
 Dockerfile      Multi-stage SPA + API image
 docker-compose.yml
 BUILD_STATUS.md
 REQUIREMENTS_TRACEABILITY.md
+APPLICATION_VERIFICATION.md
+CHANGELOG.md
 ```
 
 ---
@@ -232,4 +266,10 @@ REQUIREMENTS_TRACEABILITY.md
 - ChromaDB runs embedded (single-process). Horizontal scaling would require a
   hosted vector store and a shared checkpointer.
 - The workflow worker is an in-process thread with persisted checkpoints; a
-  multi-replica deployment would need an external queue/worker.
+  multi-replica deployment would need an external queue/worker. Graph execution
+  is serialised because LangGraph's SQLite checkpointer shares one connection.
+- Billing is architecture-only: plans, usage and invoices are seeded and read-only.
+  No payment gateway, checkout, refund or paid-service path exists.
+- Notifications are in-app only. Email/SMS delivery is intentionally not wired.
+- The schema migration helper (`app/migrations.py`) is idempotent and preserves
+  existing data, but a mature deployment should move to Alembic revisions.

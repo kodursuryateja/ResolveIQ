@@ -1,5 +1,29 @@
 export type Severity = "critical" | "high" | "medium" | "low" | "unknown";
-export type Role = "admin" | "approver" | "responder" | "requester" | "viewer";
+export type Role = "customer" | "admin" | "responder" | "approver" | "vendor";
+
+export type LifecycleStatus =
+  | "submitted"
+  | "triaged"
+  | "in_progress"
+  | "awaiting_customer"
+  | "awaiting_approval"
+  | "resolved"
+  | "closed"
+  | "failed"
+  | "escalated";
+
+export interface Organization {
+  id: string;
+  name: string;
+  slug: string;
+  plan_code: string;
+  status: string;
+  is_demo: boolean;
+}
+
+export interface AdminOrganization extends Organization {
+  registration_code: string;
+}
 
 export type WorkflowStatus =
   | "created"
@@ -27,6 +51,14 @@ export interface User {
   name: string;
   role: Role;
   is_active: boolean;
+  org_id?: string | null;
+  org_name?: string | null;
+  vendor_id?: string | null;
+  title?: string | null;
+  phone?: string | null;
+  timezone?: string | null;
+  is_demo?: boolean;
+  last_login_at?: string | null;
 }
 
 export interface AuthSession {
@@ -35,6 +67,41 @@ export interface AuthSession {
   expires_at: number;
   user: User;
   permissions: string[];
+}
+
+export interface RegisterPayload {
+  name: string;
+  email: string;
+  password: string;
+  organization_code: string;
+  title?: string | null;
+}
+
+export interface ProfileUpdate {
+  name?: string;
+  title?: string | null;
+  phone?: string | null;
+  timezone?: string | null;
+}
+
+export interface UserSession {
+  id: string;
+  created_at: string;
+  expires_at: string;
+  revoked_at: string | null;
+  ip: string | null;
+  user_agent: string | null;
+  last_seen_at: string | null;
+}
+
+export interface ActivityEntry {
+  id: number;
+  ts: string;
+  action: string;
+  resource_type: string;
+  resource_id: string;
+  outcome: string;
+  detail: string;
 }
 
 export interface InvestigationSummary {
@@ -47,6 +114,14 @@ export interface InvestigationSummary {
   business_impact: string | null;
   affected_services: string[];
   resolution_status: string;
+  lifecycle_status: LifecycleStatus;
+  priority: string;
+  request_type: string;
+  org_id: string | null;
+  assigned_to: string | null;
+  assigned_to_name: string | null;
+  assigned_vendor_id: string | null;
+  assigned_vendor_name: string | null;
   mode: string;
   replans: number;
   steps: number;
@@ -265,6 +340,86 @@ export interface TimelineResponse {
   tool_invocations: ToolInvocation[];
   approval: Approval | null;
   execution: Execution | null;
+  transitions: StatusTransition[];
+  messages: InvestigationMessage[];
+}
+
+export interface StatusTransition {
+  id: number;
+  from_status: string | null;
+  to_status: string;
+  note: string | null;
+  actor_name: string | null;
+  actor_role: string | null;
+  created_at: string;
+}
+
+export interface InvestigationMessage {
+  id: string;
+  investigation_id: string;
+  author_name: string;
+  author_role: string;
+  body: string;
+  created_at: string;
+}
+
+export interface Notification {
+  id: string;
+  type: string;
+  title: string;
+  body: string;
+  link: string | null;
+  read_at: string | null;
+  created_at: string;
+}
+
+export interface Vendor {
+  id: string;
+  name: string;
+  service_category: string;
+  contact_email: string | null;
+  status: string;
+  is_demo: boolean;
+}
+
+export interface BillingSummary {
+  organization: Organization;
+  plan_code: string;
+  plan_name: string;
+  status: string;
+  included_seats: number;
+  included_requests: number;
+  seats_used: number;
+  requests_used: number;
+  payment_processing: boolean;
+  notice: string;
+  invoices: Array<{
+    id: string;
+    number: string;
+    period_start: string;
+    period_end: string;
+    amount_cents: number;
+    currency: string;
+    status: string;
+    is_demo: boolean;
+  }>;
+}
+
+export interface AdminUserCreate {
+  name: string;
+  email: string;
+  password: string;
+  role: Role;
+  title?: string | null;
+  vendor_id?: string | null;
+}
+
+export interface AdminUserUpdate {
+  name?: string;
+  role?: Role;
+  title?: string | null;
+  is_active?: boolean;
+  vendor_id?: string | null;
 }
 
 export interface KnowledgeDocument {
@@ -383,6 +538,11 @@ export interface OverviewStats {
   total: number;
   by_status: Record<string, number>;
   by_severity: Record<string, number>;
+  by_lifecycle: Record<string, number>;
+  by_priority: Record<string, number>;
+  unassigned: number;
+  assigned_to_me: number;
+  awaiting_customer: number;
   verified_resolutions: number;
   verified_resolution_rate: number | null;
   mean_latency_ms: number | null;

@@ -36,7 +36,19 @@ class KnowledgeSearchOutput(BaseModel):
 
 
 def _handle(payload: KnowledgeSearchInput, ctx: ToolContext) -> tuple[dict, bool]:
-    result = search(ctx.db, payload.query, top_k=payload.top_k, category=payload.category)
+    org_id = None
+    if ctx.investigation_id:
+        from ..models import Investigation
+
+        inv = ctx.db.get(Investigation, ctx.investigation_id)
+        org_id = inv.org_id if inv else None
+    result = search(
+        ctx.db,
+        payload.query,
+        top_k=payload.top_k,
+        category=payload.category,
+        org_id=org_id,
+    )
     output = KnowledgeSearchOutput(
         query=result["query"],
         hits=[KnowledgeHitOut(**h) for h in result["hits"]],

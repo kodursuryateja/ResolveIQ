@@ -66,7 +66,12 @@ def list_runs(
     user: User = Depends(require("evaluation:read")),
     limit: int = Query(20, ge=1, le=100),
 ):
-    rows = db.scalars(select(EvaluationRun).order_by(EvaluationRun.started_at.desc()).limit(limit)).all()
+    rows = db.scalars(
+        select(EvaluationRun)
+        .where(EvaluationRun.org_id == user.org_id)
+        .order_by(EvaluationRun.started_at.desc())
+        .limit(limit)
+    ).all()
     return [EvaluationRunOut.model_validate(r) for r in rows]
 
 
@@ -77,7 +82,7 @@ def get_run(
     user: User = Depends(require("evaluation:read")),
 ):
     run = db.get(EvaluationRun, run_id)
-    if run is None:
+    if run is None or run.org_id != user.org_id:
         raise HTTPException(status_code=404, detail="Evaluation run not found")
     results = db.scalars(
         select(EvaluationCaseResult)
@@ -93,7 +98,11 @@ def get_run(
 
 @router.get("/latest")
 def latest(db: Session = Depends(get_db), user: User = Depends(require("evaluation:read"))):
-    run = db.scalar(select(EvaluationRun).order_by(EvaluationRun.started_at.desc()))
+    run = db.scalar(
+        select(EvaluationRun)
+        .where(EvaluationRun.org_id == user.org_id)
+        .order_by(EvaluationRun.started_at.desc())
+    )
     if run is None:
         return {"available": False, "message": "No evaluation has been run yet."}
     return {
