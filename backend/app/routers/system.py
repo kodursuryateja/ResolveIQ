@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import time
+
 from fastapi import APIRouter, Depends
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
-from ..agents.workflow import active_count
+from ..agents.workflow import active_count, capacity, peak_active_count
 from ..config import settings
 from ..db import get_db
 from ..knowledge.service import stats as knowledge_stats
@@ -16,8 +18,9 @@ from ..security import RISK_APPROVAL_MATRIX, ROLE_PERMISSIONS, ROLES, require
 from ..seed import demo_credentials
 from ..tools import registry
 
-VERSION = "3.0.0"
+VERSION = "4.0.0"
 router = APIRouter(tags=["System"])
+_STARTED_AT = time.monotonic()
 
 
 @router.get("/health", response_model=HealthResponse)
@@ -38,6 +41,7 @@ def health(db: Session = Depends(get_db)):
         llm_configured=settings.llm_configured,
         knowledge_backend=kb_backend,
         active_workflows=active_count(),
+        max_concurrent_workflows=capacity(),
     )
 
 
@@ -97,6 +101,68 @@ def get_settings_view(
 def list_tools(user: User = Depends(require("settings:read"))):
     """Public-safe view of the allowlisted tool registry (no credentials)."""
     return {"tools": registry.describe()}
+
+
+@router.get("/metrics")
+def metrics(
+    db: Session = Depends(get_db),
+    user: User = Depends(require("settings:read")),
+):
+    """Tenant-scoped operational metrics for dashboards and health checks.
+
+    Values come from persisted rows and the live worker pool, never from
+    estimates.  Access is permission-checked and the investigation counts are
+    scoped with the same access helper as every other endpoint, so an operator
+    in one organisation cannot observe another organisation's volume.
+    """
+    from ..services.access import investigation_query_for
+
+    base = investigation_query_for(user).subquery()
+    total = int(db.scalar(select(func.count()).select_from(base)) or 0)
+    by_status = {
+        status: int(count)
+        for status, count in db.execute(
+            select(base.c.status, func.count()).group_by(base.c.status)
+        ).all()
+    }
+    terminal = sum(
+        by_status.get(status, 0)
+        for status in ("completed", "partially_completed", "rejected", "failed", "cancelled")
+    )
+    verified = int(
+        db.scalar(
+            select(func.count())
+            .select_from(base)
+            .where(base.c.resolution_status == "resolved_verified")
+        )
+        or 0
+    )
+    latency = db.scalar(select(func.avg(base.c.latency_ms)).where(base.c.latency_ms.isnot(None)))
+    kb = knowledge_stats(db)
+    return {
+        "version": VERSION,
+        "environment": settings.environment,
+        "uptime_seconds": int(time.monotonic() - _STARTED_AT),
+        "workflows": {
+            "active": active_count(),
+            "peak_since_start": peak_active_count(),
+            "capacity": capacity(),
+        },
+        "investigations": {
+            "total": total,
+            "terminal": terminal,
+            "verified_resolutions": verified,
+            "verified_resolution_rate": round(verified / terminal, 4) if terminal else None,
+            "mean_latency_ms": int(latency) if latency else None,
+            "by_status": by_status,
+        },
+        "knowledge": kb,
+        "llm": {
+            "configured": settings.llm_configured,
+            "model": settings.llm_model,
+            "fallback_model": settings.llm_fallback_model,
+        },
+    }
 
 
 @router.get("/stats/overview")

@@ -103,6 +103,23 @@ product; they are not claimed as live integrations.
 
 ---
 
+## Phase 4 — concurrency, observability and operational maturity
+
+| # | Requirement | Implementation | Verification | Status |
+|---|---|---|---|---|
+| P37 | Independent investigations run concurrently | `agents/workflow.py` bounded `ThreadPoolExecutor`; global execution lock removed | barrier-based `test_two_investigations_execute_concurrently` | Met |
+| P38 | Checkpoint storage is thread-safe | `agents/graph.py` thread-local `SqliteSaver`; WAL initialised once; busy timeout | `test_each_worker_owns_its_own_checkpointer`; full suite | Met |
+| P39 | Runtime persists terminal statuses authoritatively | `_finalize` writes `completed` / `partially_completed` / `rejected` | concurrency test; existing workflow suite | Met |
+| P40 | Operational metrics from real data | `GET /api/metrics` (tenant-scoped, `settings:read`); health reports capacity | `test_metrics_are_permission_checked_and_tenant_scoped` | Met |
+| P41 | CI executes tests and build | `.github/workflows/ci.yml` (backend, frontend, deterministic E2E) | workflow definition; same commands run locally | Met (definition) |
+| P42 | Backup and restore tooling | `scripts/backup.sh`, `scripts/restore.sh`, manifest, git-ignored archives | shell syntax review; documented drill | Met (tooling) |
+| P43 | Resolve shipped dependency advisory | `react-router-dom` 7.18.7 | `npm audit`; `tsc`, Vitest and production build | Met |
+| P44 | Operational documentation | `docs/OPERATIONS.md`; README, build status, changelog updated | document review | Met |
+| P45 | Backend tests (Pytest) | `backend/tests/` incl. `test_phase4_operations.py` | **67 passed** | Met |
+| P46 | Frontend tests/build retained | Vitest, `tsc --noEmit`, `vite build` | **13 passed**, clean, build passed | Met |
+
+---
+
 ## Traceability notes
 
 - **Gemini**: live execution was verified in Phase 3 with a free-tier key.
@@ -113,19 +130,27 @@ product; they are not claimed as live integrations.
   presented as model output. Free-tier rate limits require adaptive pacing.
 - **GitHub**: the demo adapter is the active path. A real client exists but was
   not enabled because it would perform external writes without authorisation.
-- **Docker**: the Phase 3 stack is healthy on host port 8002 with PostgreSQL 16.
+- **Docker**: the Phase 4 stack is healthy on host port 8002 with PostgreSQL 16.
   The migration ran on the existing volume and the backfill was re-verified. The
   standard multi-stage image build could not complete on this host (BuildKit
   `frontend grpc server closed unexpectedly`; classic builder stalled at
-  `npm ci`), so the running image was produced by committing the verified Phase 3
+  `npm ci`), so the running image was produced by committing the verified Phase 4
   runtime onto the last known-good local image. The committed Dockerfile is
   unchanged and remains the reproducible definition; a clean rebuild should be
   performed on a host with a stable BuildKit/network path. No external registry
   push or hosted deployment was performed.
-- **Git push**: Phase 1/2 history is on `origin/main`, and Phase 3 is committed
+- **Concurrency**: Phase 4 replaces the single global execution lock with a
+  bounded in-process pool and per-thread SQLite checkpoint connections. Tests
+  prove two investigations occupy different workers and complete. This is
+  concurrency inside one process; a shared checkpointer and external queue are
+  still required for multiple replicas.
+- **Git push**: Phase 1/2/3 history is on `origin/main`, and Phase 4 is committed
   and pushed with the local identity `Surya Teja <kodursuryatejaa@gmail.com>`. The
   push is verified by comparing `git rev-parse HEAD` with
   `git ls-remote origin refs/heads/main`; no force-push was used.
+- **Dependencies**: the shipped React Router advisory was resolved by upgrading to
+  7.18.7. Remaining `npm audit` findings are in the Vitest/Vite development
+  toolchain and are documented in `docs/OPERATIONS.md`.
 - **Billing**: plans, usage and invoices are demonstration data. There is no
   payment gateway, checkout, refund or paid-service path; `payment_processing`
   is always `false` pending an explicit product decision.

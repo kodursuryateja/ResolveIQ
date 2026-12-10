@@ -37,6 +37,9 @@ frontend/playwright.local.ts
 *.log
 logs/
 
+# ---- backups (may contain data) ----
+backups/
+
 # ---- os / editors ----
 .DS_Store
 Thumbs.db

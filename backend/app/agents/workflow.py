@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
 from langgraph.types import Command
@@ -27,10 +28,13 @@ _locks: dict[str, threading.Lock] = {}
 _locks_guard = threading.Lock()
 _running: set[str] = set()
 _generations: dict[str, int] = {}
-# LangGraph's SqliteSaver wraps a single sqlite3 connection, which is not safe
-# for concurrent use. Serialise graph execution until a Postgres checkpointer
-# (safe for concurrent workers) is configured.
-_graph_execution_lock = threading.Lock()
+_peak_active = 0
+# Bounded in-process worker pool.  Each worker thread owns its own LangGraph
+# checkpointer (see agents/graph.py), so independent investigations can run at
+# the same time.  A shared external queue is still required for multi-process
+# horizontal scaling; this pool bounds concurrency inside one API process.
+_executor: ThreadPoolExecutor | None = None
+_executor_guard = threading.Lock()
 LOCK_TIMEOUT_SECONDS = 20.0
 
 
@@ -77,6 +81,42 @@ def active_count() -> int:
     return len(_running)
 
 
+def capacity() -> int:
+    return max(1, int(settings.max_concurrent_workflows))
+
+
+def peak_active_count() -> int:
+    with _locks_guard:
+        return _peak_active
+
+
+def _executor_instance() -> ThreadPoolExecutor:
+    global _executor
+    if _executor is None:
+        with _executor_guard:
+            if _executor is None:
+                _executor = ThreadPoolExecutor(
+                    max_workers=capacity(),
+                    thread_name_prefix=settings.workflow_thread_prefix,
+                )
+    return _executor
+
+
+def _submit(target, *args) -> None:
+    """Queue a workflow run on the bounded worker pool."""
+    _executor_instance().submit(target, *args)
+
+
+def shutdown_worker_pool(wait: bool = False) -> None:
+    """Stop accepting work and release each worker's checkpoint connection."""
+    global _executor
+    with _executor_guard:
+        executor = _executor
+        _executor = None
+    if executor is not None:
+        executor.shutdown(wait=wait, cancel_futures=not wait)
+
+
 def _config(inv: Investigation) -> dict:
     return {
         "configurable": {"thread_id": inv.thread_id},
@@ -85,9 +125,12 @@ def _config(inv: Investigation) -> dict:
 
 
 def _mark_running(investigation_id: str, running: bool) -> None:
+    global _peak_active
     with _locks_guard:
         if running:
             _running.add(investigation_id)
+            if len(_running) > _peak_active:
+                _peak_active = len(_running)
         else:
             _running.discard(investigation_id)
 
@@ -104,7 +147,7 @@ def _finalize(investigation_id: str, status: str, message: str, level: str = "in
         if inv.status == "cancelled" and status != "cancelled":
             # A cancelled request must never be resurrected by an in-flight run.
             return
-        if status in {"failed", "cancelled"}:
+        if status in {"failed", "cancelled", "completed", "partially_completed", "rejected"}:
             inv.status = status
         elif status == "awaiting_clarification":
             inv.status = "awaiting_clarification"
@@ -131,8 +174,7 @@ def _execute_graph(investigation_id: str, graph_input, resume: bool, generation:
                 return
             config = _config(inv)
         graph = get_graph()
-        with _graph_execution_lock:
-            result = graph.invoke(graph_input, config)
+        result = graph.invoke(graph_input, config)
         status = (result or {}).get("status", "unknown")
         if status == "needs_clarification":
             _finalize(investigation_id, "awaiting_clarification",
@@ -202,13 +244,13 @@ def start_investigation(investigation_id: str) -> None:
             )
         db.commit()
 
-    thread = threading.Thread(
-        target=_execute_graph,
-        args=(investigation_id, initial, False, _next_generation(investigation_id)),
-        name=f"resolveiq-{investigation_id[:8]}",
-        daemon=True,
+    _submit(
+        _execute_graph,
+        investigation_id,
+        initial,
+        False,
+        _next_generation(investigation_id),
     )
-    thread.start()
 
 
 def resume_after_approval(investigation_id: str, decision: dict) -> None:
@@ -229,13 +271,13 @@ def resume_after_approval(investigation_id: str, decision: dict) -> None:
              title=f"Approval decision recorded: {decision.get('decision')}",
              detail=decision.get("note"), agent="Human-in-the-Loop Gate",
              data={"decision": decision.get("decision")})
-    thread = threading.Thread(
-        target=_execute_graph,
-        args=(investigation_id, Command(resume=decision), True, _next_generation(investigation_id)),
-        name=f"resolveiq-resume-{investigation_id[:8]}",
-        daemon=True,
+    _submit(
+        _execute_graph,
+        investigation_id,
+        Command(resume=decision),
+        True,
+        _next_generation(investigation_id),
     )
-    thread.start()
 
 
 def resume_after_clarification(investigation_id: str, clarification: str) -> None:
@@ -260,13 +302,13 @@ def resume_after_clarification(investigation_id: str, clarification: str) -> Non
         logger.exception("failed to inject clarification")
         raise RuntimeError(f"Could not resume workflow: {exc}") from exc
 
-    thread = threading.Thread(
-        target=_execute_graph,
-        args=(investigation_id, None, True, _next_generation(investigation_id)),
-        name=f"resolveiq-clarify-{investigation_id[:8]}",
-        daemon=True,
+    _submit(
+        _execute_graph,
+        investigation_id,
+        None,
+        True,
+        _next_generation(investigation_id),
     )
-    thread.start()
 
 
 def cancel(investigation_id: str) -> str:

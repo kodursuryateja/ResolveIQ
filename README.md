@@ -191,6 +191,36 @@ portable because the models avoid SQLite-only types.
 
 ---
 
+## Operational maturity
+
+Phase 4 adds the pieces needed to run ResolveIQ as an operated service rather
+than only a demonstration:
+
+- **Concurrent investigations.** The Phase 3 global execution lock is gone.
+  Independent investigations run on a bounded in-process worker pool
+  (`MAX_CONCURRENT_WORKFLOWS`, default 4), and each worker thread owns its own
+  LangGraph SQLite checkpoint connection (WAL mode, busy timeout). One request
+  no longer waits for every other request to finish. A multi-replica deployment
+  still needs a shared checkpointer and an external queue.
+- **Metrics.** `GET /api/metrics` (permission `settings:read`, tenant-scoped)
+  returns live worker occupancy, peak concurrency, investigation totals and
+  verified-resolution rate, mean latency, knowledge index size and model
+  configuration. `/api/health` also reports capacity so orchestrators can scale
+  on it.
+- **Continuous integration.** `.github/workflows/ci.yml` runs backend Pytest,
+  frontend type-check, Vitest and the production build, plus a deterministic
+  Playwright journey with no paid model calls.
+- **Backup and restore.** `scripts/backup.sh` writes a timestamped PostgreSQL
+  dump, application-data archive (Chroma, checkpoints, uploads) and manifest.
+  `scripts/restore.sh <stamp>` restores them with an explicit confirmation.
+  Backups are git-ignored because they contain data.
+- **Dependency security.** `react-router-dom` was upgraded to 7.18.7, removing
+  the high-severity advisory from the shipped bundle. Remaining advisories are
+  confined to the Vitest/Vite **development** toolchain; see
+  [`docs/OPERATIONS.md`](docs/OPERATIONS.md).
+
+---
+
 ## Configuration
 
 All configuration is environment-driven — see [`backend/.env.example`](backend/.env.example).
@@ -209,6 +239,7 @@ Key values:
 | `ALLOWLISTED_HOSTS` | The only hosts tools may reach. |
 | `SEED_DEMO_USERS` / `DEMO_PASSWORD` | Seed the demonstration accounts. |
 | `ALLOW_DETERMINISTIC_FALLBACK` | Offline development fallback; never hidden in the UI. |
+| `MAX_CONCURRENT_WORKFLOWS` | Independent investigations executing at once (default 4). |
 
 Secrets are never returned by the API; `/api/settings` exposes only booleans and
 non-sensitive runtime values.
@@ -237,8 +268,9 @@ non-sensitive runtime values.
 ## Testing
 
 ```bash
-# Backend — 63 tests (auth, RBAC, tenancy, lifecycle, RAG, workflow,
-# approval, verification, evaluation, job titles, model reliability)
+# Backend — 67 tests (auth, RBAC, tenancy, lifecycle, RAG, workflow,
+# approval, verification, evaluation, job titles, model reliability,
+# concurrent execution and metrics)
 cd backend
 python -m pytest tests -q
 
@@ -283,7 +315,9 @@ stores every run. Metrics are computed from actual persisted output:
 ```
 backend/        FastAPI app, auth/tenancy, LangGraph agents, tools, RAG, evaluation, tests
 frontend/       React SPA, five role dashboards + shared pages, Vitest + Playwright
-docs/           Architecture, verification notes, screenshots, reference images
+scripts/        Backup and restore tooling
+.github/        CI workflow (backend, frontend, deterministic E2E)
+docs/           Architecture, operations, verification notes, screenshots
 Dockerfile      Multi-stage SPA + API image
 docker-compose.yml
 BUILD_STATUS.md
@@ -306,10 +340,14 @@ CHANGELOG.md
   can take several minutes; a paid key removes the pacing need. Provider 503/504
   errors are retried and can still end in a labelled deterministic fallback.
 - ChromaDB runs embedded (single-process). Horizontal scaling would require a
-  hosted vector store and a shared checkpointer.
-- The workflow worker is an in-process thread with persisted checkpoints; a
-  multi-replica deployment would need an external queue/worker. Graph execution
-  is serialised because LangGraph's SQLite checkpointer shares one connection.
+  hosted vector store.
+- The workflow runtime is a bounded **in-process** worker pool with per-thread
+  persisted checkpoints. Investigations run concurrently inside one API process,
+  but a multi-replica deployment would still need a shared checkpointer
+  (PostgreSQL) and an external queue/worker.
+- The remaining `npm audit` advisories are in the Vitest/Vite development
+  toolchain, not in the shipped bundle; the suggested fix is a breaking major
+  version and is tracked in `docs/OPERATIONS.md`.
 - Billing is architecture-only: plans, usage and invoices are seeded and read-only.
   No payment gateway, checkout, refund or paid-service path exists.
 - Notifications are in-app only. Email/SMS delivery is intentionally not wired.

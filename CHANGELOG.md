@@ -6,6 +6,58 @@ semantic versioning for application releases.
 
 ---
 
+## [4.0.0] – 2026-12-10 – Phase 4: concurrency, observability and operations
+
+### Added
+
+- **Concurrent workflow execution.** A bounded in-process worker pool
+  (`MAX_CONCURRENT_WORKFLOWS`, default 4) replaces the Phase 3 global execution
+  lock. Each worker thread owns its own LangGraph SQLite checkpointer (WAL mode +
+  busy timeout), so independent investigations progress at the same time.
+- **Operational metrics** at `GET /api/metrics` (permission `settings:read`,
+  tenant-scoped): active and peak workers, capacity, investigation totals,
+  verified-resolution rate, mean latency, knowledge index size and model
+  configuration. `/api/health` now reports `max_concurrent_workflows`.
+- **CI pipeline** (`.github/workflows/ci.yml`) for backend Pytest, frontend
+  type-check/Vitest/build and a deterministic Playwright E2E job with no paid
+  model calls.
+- **Backup and restore tooling** (`scripts/backup.sh`, `scripts/restore.sh`) with a
+  timestamped PostgreSQL dump, application-data archive and manifest.
+- **Operations guide** (`docs/OPERATIONS.md`) covering the runtime model, metrics,
+  alerting signals, CI, backup drills and dependency status.
+- **Four Phase 4 backend tests** proving per-thread checkpointers, worker capacity in
+  health, permission-checked metrics and genuine two-investigation concurrency
+  (barrier-based; would deadlock under the old global lock).
+
+### Changed
+
+- Terminal workflow statuses (`completed`, `partially_completed`, `rejected`) are
+  now persisted authoritatively by the runtime finaliser instead of relying only on
+  the graph's report node.
+- `react-router-dom` upgraded from v6 to **7.18.7**, removing the high-severity
+  advisory from the shipped SPA.
+- API version is `4.0.0`; `/api/health` and `/api/metrics` report it.
+- Docker Compose forwards `MAX_CONCURRENT_WORKFLOWS` and
+  `CHECKPOINT_BUSY_TIMEOUT_MS`.
+
+### Fixed
+
+- Two fresh checkpoint connections could race on `PRAGMA journal_mode=WAL` and
+  fail with `database is locked`; WAL initialisation is now performed once under a
+  lock.
+- A workflow that returned a successful terminal status but did not persist it
+  could remain `created`; the finaliser now records the returned terminal status.
+
+### Security
+
+- The React Router advisory is resolved; remaining `npm audit` findings are in the
+  Vitest/Vite development toolchain and are documented.
+- Metrics are permission-checked and tenant-scoped; no cross-tenant counts leak.
+- No new external service, payment path, email/SMS delivery or live GitHub write
+  was enabled.
+
+---
+
 ## [3.0.0] – 2026-12-10 – Phase 3: job titles, secure role assignment and hardening
 
 ### Added

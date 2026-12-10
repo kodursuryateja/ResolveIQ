@@ -60,12 +60,13 @@ async def lifespan(app: FastAPI):
     bootstrap()
     yield
     # Graceful shutdown: give in-flight workflows a bounded window to checkpoint.
-    from .agents.workflow import active_count
+    from .agents.workflow import active_count, shutdown_worker_pool
 
     for _ in range(20):
         if active_count() == 0:
             break
         await asyncio.sleep(0.25)
+    shutdown_worker_pool(wait=False)
     logger.info("shutting down %s (active workflows=%s)", settings.app_name, active_count())
 
 

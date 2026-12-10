@@ -1,7 +1,7 @@
 # Application verification
 
 **Verified:** 2026-12-10
-**Build:** ResolveIQ 3.0.0 — Phase 3 (job titles, secure role assignment, hardening)
+**Build:** ResolveIQ 4.0.0 — Phase 4 (concurrency, observability, operations)
 **Reviewer:** implementation agent, against the running application
 
 This file records what was actually executed, on which build, and what was
@@ -15,7 +15,7 @@ observed. Where something could not be verified it is listed under
 | Item | Value |
 |---|---|
 | Host | Windows, PowerShell |
-| Backend | FastAPI on Python 3.13, app version `3.0.0` |
+| Backend | FastAPI on Python 3.13, app version `4.0.0` |
 | Frontend | React 18 + TypeScript + Vite, production build |
 | Database | PostgreSQL 16 (Docker Compose); SQLite for unit/E2E fixtures |
 | Container | `resolveiq:local`, non-root uid 10001, host port **8002** → container 8000 |
@@ -31,11 +31,11 @@ were not touched. ResolveIQ was exercised through `http://127.0.0.1:8002`.
 
 | Suite | Command | Result |
 |---|---|---|
-| Backend | `backend/.venv/Scripts/python.exe -m pytest tests -q` | **63 passed** (36.76 s) |
+| Backend | `backend/.venv/Scripts/python.exe -m pytest tests -q` | **67 passed** (35.66 s) |
 | Frontend unit/component | `npm run test -- --run` | **13 passed** (3 files) |
 | Type check | `npx tsc --noEmit` | **clean** |
 | Production build | `npm run build` | **passed** |
-| End-to-end | `npx playwright test` | **4 passed** (21.2 s, deterministic test instance) |
+| End-to-end | `npx playwright test` | **4 passed** (22.1 s, deterministic test instance) |
 
 ### What the backend suite covers
 
@@ -64,15 +64,29 @@ were not touched. ResolveIQ was exercised through `http://127.0.0.1:8002`.
 - Existing Phase 1 coverage: workflow, approval integrity, verification,
   evaluation, audit, SSRF guard, redaction.
 
-### Stability fix found during verification
+### Phase 4 concurrency and operations
 
-The cancel test intermittently timed out when the whole suite ran longer.
-Root cause: LangGraph's `SqliteSaver` wraps a single `sqlite3` connection, which
-is not safe for concurrent graph invocations from multiple worker threads. The
-worker now serialises graph execution behind a process-wide lock (documented in
-`app/agents/workflow.py`) and graph construction is guarded. Two consecutive
-full-suite runs then passed. This is a correctness fix, not a test relaxation:
-a Postgres checkpointer is still required for true multi-worker concurrency.
+- **Per-thread checkpointers:** a test starts two threads and asserts they receive
+  distinct `SqliteSaver` objects and distinct `sqlite3` connections.
+- **Genuine parallelism:** two investigations are created while the graph is
+  replaced by a barrier-backed stub. Both invocations must reach
+  `threading.Barrier(2)` before either can return. Under the Phase 3 global lock
+  the first call would deadlock and time out; both complete here, on different
+  worker threads, and the peak active count reaches at least two.
+- **Terminal status persistence:** the runtime finaliser now writes the status the
+  graph returns, so a successful stub run cannot remain `created`.
+- **Metrics:** `/api/metrics` is 401 without a token, 403 for a customer, and 200
+  for an operator; the payload reports worker capacity and tenant-scoped counts.
+- **Health:** `/api/health` reports `version=4.0.0` and
+  `max_concurrent_workflows=4`.
+
+### Fixed during Phase 4 verification
+
+The first concurrency test exposed a real SQLite race: two fresh checkpoint
+connections both ran `PRAGMA journal_mode=WAL` and one failed with
+`database is locked`. WAL is now initialised once under a module lock and later
+connections only set a busy timeout. The Phase 3 workaround that serialised graph
+execution behind a process-wide lock has been removed.
 
 ---
 
@@ -151,7 +165,7 @@ migration left 9 users with a non-null `requested_role` and `approved` status.
 | Vendor calls `/api/billing/summary` | `403` |
 | Customer calls `/api/admin/users` | `403` (`lacks permission 'user:read'`) |
 | Northwind admin reads workspace timeline | `200`, 60 persisted events |
-| Health endpoint in Docker | `200`, `{"status":"ok","version":"3.0.0","database":"ok","llm_configured":true}` |
+| Health endpoint in Docker | `200`, `{"status":"ok","version":"4.0.0","database":"ok","llm_configured":true,"knowledge_backend":"chroma","active_workflows":0,"max_concurrent_workflows":4}` |
 
 The tenant read returns **404**, not 403, so the API does not confirm that a
 record exists in another tenant.
@@ -197,7 +211,7 @@ Observations from the review:
 
 - The stack (`defaultproject-app-1` + `defaultproject-db-1`) is **healthy** on
   host port **8002**; `/api/health` returns
-  `{"status":"ok","version":"3.0.0","database":"ok","llm_configured":true}`.
+  `{"status":"ok","version":"4.0.0","database":"ok","llm_configured":true,"knowledge_backend":"chroma","active_workflows":0,"max_concurrent_workflows":4}`.
 - Container environment uses `LLM_MODEL=gemini-3.5-flash` and
   `LLM_FALLBACK_MODEL=gemini-3.5-flash-lite`; the API key is injected from the
   ignored `backend/.env` through Compose's `--env-file` and is never printed.
@@ -206,10 +220,12 @@ Observations from the review:
   failed on PostgreSQL with `AmbiguousParameter: inconsistent types deduced for
   parameter $1` (a bound value reused as `text` and `varchar`); explicit casts
   fixed it. Re-verified in the database: **9 users, 0 null `requested_role`, all
-  `approved`**.
+  `approved`**. Phase 4 did not alter the schema.
 - Knowledge was rebuilt from 512 to 3072 dimensions (10 documents) on startup.
 - Existing `devmind-*` and `changeguard-ai-*` containers were left running on
   their own ports.
+- The worker pool reports `max_concurrent_workflows=4`; `/api/metrics` is
+  reachable with an operator token and returns tenant-scoped counts.
 
 ### Image-build limitation
 
@@ -237,14 +253,20 @@ database checks.
 3. **Email/SMS notifications.** Intentionally in-app only.
 4. **Payments.** Billing is read-only demonstration data with
    `payment_processing = false`; no gateway or checkout exists.
-5. **Horizontal scale.** Graph execution is serialised in-process; a multi-worker
-   deployment needs a Postgres checkpointer and an external queue.
-6. **Dependency advisory fix.** `npm audit` reports 2 advisories (1 high) in the
-   React Router chain; the proposed fix is a breaking major upgrade and was not
-   applied without approval.
-7. **Accessibility audit with assistive technology.** Keyboard and semantic
+5. **Multi-replica scale.** Investigations now run concurrently inside one
+   process, but a multi-replica deployment still needs a Postgres checkpointer
+   and an external queue.
+6. **Development-toolchain advisories.** The shipped React Router advisory is
+   fixed (7.18.7). Remaining `npm audit` findings are in Vitest/Vite/esbuild; the
+   suggested remediation is a breaking Vitest major upgrade and was not applied.
+7. **Backup/restore execution.** `scripts/backup.sh` and `scripts/restore.sh` are
+   reviewed and documented, but this Windows host has no usable Bash, so the
+   drill was not executed here.
+8. **Live Gemini re-run.** Phase 4 used the deterministic path for tests; the
+   provider evidence is the Phase 3 live run, not a new Phase 4 call.
+9. **Accessibility audit with assistive technology.** Keyboard and semantic
    checks were manual only; no screen-reader session was run.
-8. **External deployment/registry push.** Not authorised and not performed.
+10. **External deployment/registry push.** Not authorised and not performed.
 
 ---
 

@@ -475,6 +475,7 @@ class HealthResponse(BaseModel):
     llm_configured: bool
     knowledge_backend: str
     active_workflows: int
+    max_concurrent_workflows: int = 1
 
 
 class ReadinessResponse(BaseModel):

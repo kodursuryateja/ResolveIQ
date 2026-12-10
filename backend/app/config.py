@@ -96,8 +96,15 @@ class Settings(BaseSettings):
     enable_live_network: bool = True
     default_probe_url: str = "https://httpbin.org/status/200"
 
-    # ---- workflow checkpoints ----
+    # ---- workflow checkpoints & execution ----
     checkpoint_db: str = str(DATA_DIR / "checkpoints.sqlite")
+    # SQLite checkpoints are safe for concurrent threads when each worker owns
+    # its own connection and waits on the file lock instead of failing fast.
+    checkpoint_busy_timeout_ms: int = 30_000
+    # Bounded in-process worker pool.  Each worker builds its own LangGraph
+    # checkpointer, so independent investigations run concurrently.  Raise this
+    # only after moving the checkpointer to PostgreSQL (see BUILD_STATUS.md).
+    max_concurrent_workflows: int = 4
 
     # ---- evaluation ----
     evaluation_enabled: bool = True

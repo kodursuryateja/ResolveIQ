@@ -2,7 +2,7 @@
 #
 #   cp .env.example .env                     # fill in GEMINI_API_KEY / SECRET_KEY
 #   docker compose up --build
-#   open http://localhost:8000
+#   open http://localhost:8002
 #
 # The app serves the compiled React SPA and the API on one origin. ChromaDB runs
 # embedded inside the container; durable state lives in the named volumes.
@@ -39,6 +39,8 @@ services:
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
       GITHUB_REPO: ${GITHUB_REPO:-}
       RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-240}
+      MAX_CONCURRENT_WORKFLOWS: ${MAX_CONCURRENT_WORKFLOWS:-4}
+      CHECKPOINT_BUSY_TIMEOUT_MS: ${CHECKPOINT_BUSY_TIMEOUT_MS:-30000}
       EVALUATION_ENABLED: ${EVALUATION_ENABLED:-true}
     depends_on:
       db:

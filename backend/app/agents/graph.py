@@ -28,18 +28,52 @@ from . import nodes as N
 
 logger = logging.getLogger("resolveiq.graph")
 
-_checkpointer: SqliteSaver | None = None
-_graph = None
-_build_lock = threading.Lock()
+# A LangGraph checkpointer wraps one sqlite3 connection, which is not safe to
+# share between threads.  Give each worker thread its own connection (and its
+# own compiled graph) to the same checkpoint file; SQLite WAL mode plus a busy
+# timeout lets independent investigations checkpoint concurrently without
+# corrupting shared state.  This replaces the Phase 3 global execution lock.
+_local = threading.local()
+_wal_lock = threading.Lock()
+_wal_ready = False
+
+
+def _ensure_wal() -> None:
+    """Switch the checkpoint database to WAL exactly once.
+
+    Changing ``journal_mode`` needs an exclusive lock and fails if several new
+    connections race to do it.  WAL is a persistent property of the file, so a
+    single initialiser is enough; later connections only configure their own
+    busy timeout.
+    """
+    global _wal_ready
+    if _wal_ready:
+        return
+    with _wal_lock:
+        if _wal_ready:
+            return
+        Path(settings.checkpoint_db).parent.mkdir(parents=True, exist_ok=True)
+        conn = sqlite3.connect(settings.checkpoint_db, timeout=settings.checkpoint_busy_timeout_ms / 1000)
+        try:
+            conn.execute("PRAGMA journal_mode=WAL")
+        finally:
+            conn.close()
+        _wal_ready = True
 
 
 def get_checkpointer() -> SqliteSaver:
-    global _checkpointer
-    if _checkpointer is None:
-        Path(settings.checkpoint_db).parent.mkdir(parents=True, exist_ok=True)
-        conn = sqlite3.connect(settings.checkpoint_db, check_same_thread=False)
-        _checkpointer = SqliteSaver(conn)
-    return _checkpointer
+    checkpointer = getattr(_local, "checkpointer", None)
+    if checkpointer is None:
+        _ensure_wal()
+        conn = sqlite3.connect(
+            settings.checkpoint_db,
+            check_same_thread=False,
+            timeout=settings.checkpoint_busy_timeout_ms / 1000,
+        )
+        conn.execute(f"PRAGMA busy_timeout={int(settings.checkpoint_busy_timeout_ms)}")
+        checkpointer = SqliteSaver(conn)
+        _local.checkpointer = checkpointer
+    return checkpointer
 
 
 # --------------------------------------------------------------------------- #
@@ -232,9 +266,22 @@ def build_graph():
 
 
 def get_graph():
-    global _graph
-    if _graph is None:
-        with _build_lock:
-            if _graph is None:
-                _graph = build_graph()
-    return _graph
+    graph = getattr(_local, "graph", None)
+    if graph is None:
+        graph = build_graph()
+        _local.graph = graph
+    return graph
+
+
+def close_thread_state() -> None:
+    """Release this thread's checkpoint connection (used on graceful shutdown)."""
+    checkpointer = getattr(_local, "checkpointer", None)
+    conn = getattr(checkpointer, "conn", None)
+    if conn is not None:
+        try:
+            conn.close()
+        except Exception:  # noqa: BLE001 - best effort on worker teardown
+            logger.debug("could not close checkpoint connection", exc_info=True)
+    for name in ("checkpointer", "graph"):
+        if hasattr(_local, name):
+            delattr(_local, name)
