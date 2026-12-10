@@ -31,6 +31,7 @@ recommendation as an executed or verified fix unless the backend can prove it.
 | Metrics are measured or null | Evaluation reports `null` (rendered as “Unavailable”) when a denominator is zero. No placeholder scores. |
 | Tenant isolation is server-side | Every list, detail, timeline, SSE stream, report, download, notification, approval and billing response is scoped by the authenticated user's organisation, ownership or vendor assignment. Cross-tenant reads return 404. |
 | Privileged roles cannot be self-assigned | Public registration only creates a `customer` account inside the organisation matching the join code. Admin, approver, responder and vendor accounts are created by an organisation administrator. |
+| Job title is not a role | The server-owned job-title catalogue (grouped, searchable) records a *requested* role. A title change never escalates access; only an administrator of the same tenant can approve the request, and approval revokes existing sessions. |
 
 ---
 
@@ -92,6 +93,31 @@ avoid showing dead ends.
 
 ---
 
+## Job titles and role requests
+
+A **job title** describes what a person does. The **system role** is a separate
+authorisation decision. The two are deliberately not the same field:
+
+- The catalogue is owned by the backend (`backend/app/services/job_titles.py`)
+  and grouped as Business and customer, Technical, Management, Administrative,
+  Vendor and Other. The API rejects unknown ids and free-text titles; `Other`
+  requires a short custom description.
+- Registration and profile edits may *request* a role by selecting a title. The
+  account keeps its current role (`customer` for every new registration) and
+  records `role_status="pending"` until an administrator decides.
+- The Organisation console has a **Role requests** tab. Approving validates the
+  target user belongs to the administrator's tenant, optionally enforces a
+  vendor link, increments the user's token version (invalidating live sessions)
+  and writes an audit record. Rejection leaves the assigned role unchanged.
+- Selecting `Organization Administrator` therefore does **not** create an
+  administrator. Only an existing administrator can grant that role.
+
+The frontend combobox (`JobTitleCombobox.tsx`) is searchable, grouped, keyboard
+accessible and shows the requested role, responsibilities and whether
+administrator verification is required before the form is submitted.
+
+---
+
 ## Quick start (local)
 
 Requirements: Python 3.13+, Node 20+.
@@ -142,8 +168,8 @@ an explicit click.
 
 ```bash
 cp .env.example .env                   # set SECRET_KEY and (optionally) GEMINI_API_KEY
-docker compose up --build
-open http://localhost:8000
+docker compose up -d --build
+open http://localhost:8002
 ```
 
 Compose runs two services:
@@ -151,8 +177,14 @@ Compose runs two services:
 - `app` — multi-stage image: Node builds the SPA, Python serves it and the API from one origin.
 - `db` — PostgreSQL 16 with a healthcheck; the app waits for it before starting.
 
+The host port defaults to **8002** (`APP_PORT`) because port 8000 is used by
+another project on this machine; change `APP_PORT` to suit your environment.
 State is kept in named volumes (`resolveiq-data`, `resolveiq-db`). The container
 runs as a non-root user and exposes a `/api/health` healthcheck.
+
+> The multi-stage build could not complete on this host (BuildKit/network
+> instability). The currently running local image was produced from the verified
+> runtime; see `BUILD_STATUS.md` for the honest limitation.
 
 To use SQLite instead, omit Compose and run the app directly; the schema is
 portable because the models avoid SQLite-only types.
@@ -169,6 +201,9 @@ Key values:
 |---|---|
 | `SECRET_KEY` | JWT signing key (must be changed for deployment). |
 | `GEMINI_API_KEY` | Enables Gemini reasoning and embeddings. Empty → labelled deterministic mode. |
+| `LLM_MODEL` / `LLM_FALLBACK_MODEL` | Primary and fallback models (default `gemini-3.5-flash` / `gemini-3.5-flash-lite`). |
+| `LLM_TIMEOUT_SECONDS` / `LLM_MAX_RETRIES` | Per-call deadline and bounded retries with backoff. |
+| `LLM_MIN_INTERVAL_SECONDS` / `LLM_RATE_LIMIT_INTERVAL_SECONDS` | Optional call spacing; the latter applies automatically after a 429. |
 | `DATABASE_URL` | `sqlite:///...` or `postgresql+psycopg://...`. |
 | `ENABLE_LIVE_NETWORK` | Enables real HTTP probes. |
 | `ALLOWLISTED_HOSTS` | The only hosts tools may reach. |
@@ -202,26 +237,29 @@ non-sensitive runtime values.
 ## Testing
 
 ```bash
-# Backend — 52 tests (auth, RBAC, tenancy, lifecycle, RAG, workflow,
-# approval, verification, evaluation, audit)
+# Backend — 63 tests (auth, RBAC, tenancy, lifecycle, RAG, workflow,
+# approval, verification, evaluation, job titles, model reliability)
 cd backend
 python -m pytest tests -q
 
-# Frontend unit/component — 12 tests
+# Frontend unit/component — 13 tests
 cd frontend
 npm test
 
-# End-to-end — 3 Playwright journeys against the real API
+# End-to-end — 4 Playwright journeys against the real API
 npm run build
 # start the backend on :8000 (it serves frontend/dist)
 npx playwright test
 ```
 
 The E2E suite signs in as all five roles and asserts each lands on its own
-dashboard with its own navigation, visits every shared page plus the 404, then
-creates a real investigation as a customer, approves it as a different
-administrator (separation of duties), and asserts the UI reports
-`Demo execution · unverified` rather than claiming success.
+dashboard with its own navigation, visits every shared page plus the 404,
+registers with a technical job title, proves only a customer workspace is
+granted, has an administrator approve the role request, and re-signs in to the
+responder workspace. A separate journey creates a real investigation as a
+customer, approves it as a different administrator (separation of duties), and
+asserts the UI reports `Demo execution · unverified` rather than claiming
+success.
 
 ---
 
@@ -263,6 +301,10 @@ CHANGELOG.md
   enabled for this environment.
 - Without `GEMINI_API_KEY`, reasoning and embeddings use a deterministic
   fallback. The mode is shown on every investigation and in Settings.
+- The verified live runs used a **free-tier** Gemini key (~15 generate
+  requests/minute). The client paces calls after a 429, so a full investigation
+  can take several minutes; a paid key removes the pacing need. Provider 503/504
+  errors are retried and can still end in a labelled deterministic fallback.
 - ChromaDB runs embedded (single-process). Horizontal scaling would require a
   hosted vector store and a shared checkpointer.
 - The workflow worker is an in-process thread with persisted checkpoints; a

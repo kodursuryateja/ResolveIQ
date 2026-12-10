@@ -29,6 +29,10 @@ class UserOut(BaseModel):
     org_name: str | None = None
     vendor_id: str | None = None
     title: str | None = None
+    job_title_id: str | None = None
+    requested_role: str | None = None
+    role_status: str = "approved"
+    verification_status: str = "verified"
     phone: str | None = None
     timezone: str | None = None
     is_demo: bool = False
@@ -40,14 +44,27 @@ class RegisterRequest(BaseModel):
     email: str = Field(min_length=5, max_length=255)
     password: str = Field(min_length=10, max_length=200)
     organization_code: str = Field(min_length=3, max_length=64)
+    # Catalogue id is the supported field; legacy free-text is matched against
+    # the catalogue and never grants a role.
+    job_title_id: str | None = Field(default=None, max_length=64)
+    custom_job_title: str | None = Field(default=None, max_length=120)
     title: str | None = Field(default=None, max_length=160)
 
 
 class ProfileUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=2, max_length=160)
+    job_title_id: str | None = Field(default=None, max_length=64)
+    custom_job_title: str | None = Field(default=None, max_length=120)
     title: str | None = Field(default=None, max_length=160)
     phone: str | None = Field(default=None, max_length=40)
     timezone: str | None = Field(default=None, max_length=64)
+
+
+class RoleDecision(BaseModel):
+    decision: Literal["approve", "reject"]
+    role: Literal["customer", "admin", "responder", "approver", "vendor"] | None = None
+    vendor_id: str | None = None
+    note: str | None = Field(default=None, max_length=500)
 
 
 class PasswordChange(BaseModel):
@@ -85,6 +102,8 @@ class AdminUserCreate(BaseModel):
     email: str = Field(min_length=5, max_length=255)
     password: str = Field(min_length=10, max_length=200)
     role: Literal["customer", "admin", "responder", "approver", "vendor"]
+    job_title_id: str | None = Field(default=None, max_length=64)
+    custom_job_title: str | None = Field(default=None, max_length=120)
     title: str | None = Field(default=None, max_length=160)
     vendor_id: str | None = None
 
@@ -92,6 +111,8 @@ class AdminUserCreate(BaseModel):
 class AdminUserUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=2, max_length=160)
     role: Literal["customer", "admin", "responder", "approver", "vendor"] | None = None
+    job_title_id: str | None = Field(default=None, max_length=64)
+    custom_job_title: str | None = Field(default=None, max_length=120)
     title: str | None = Field(default=None, max_length=160)
     is_active: bool | None = None
     vendor_id: str | None = None

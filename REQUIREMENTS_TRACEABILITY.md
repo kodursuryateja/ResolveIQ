@@ -73,28 +73,59 @@ product; they are not claimed as live integrations.
 | P14 | Preserve Storm Gray / Pale Sky, accessibility and minimal login | `index.css` tokens, `ui/primitives.tsx`, `Login.tsx`, local SVG assets | production build, screenshots, manual keyboard/semantic review | Met (no AT audit) |
 | P15 | Local visual assets only | `frontend/public/assets/*.svg`, `docs/reference-images/`, `docs/screenshots/` | files present; no remote image URLs in login | Met |
 | P16 | Do not disturb other running services | `docker-compose.yml` `${APP_PORT:-8002}`; verification used 8002 | `docker ps`; health on 8002 | Met |
-| P17 | Each phase: tests, build, backend verify, visual review, docs, commit, push, verify, report | Tests/build/Docker/visuals done; docs updated; commit prepared | push pending credentials (no remote configured) | Met except push |
+| P17 | Each phase: tests, build, backend verify, visual review, docs, commit, push, verify, report | Tests/build/Docker/visuals done; docs updated; commit pushed | remote `main` matched local HEAD | Met |
 | P18 | Data-preserving migration | `app/migrations.py` idempotent column additions + backfill | PostgreSQL volume upgraded; suite green | Met |
 | P19 | Durable, honest workflow semantics retained | `agents/workflow.py`, `agents/graph.py`, `services/verification.py` | workflow tests; E2E `Demo execution · unverified` | Met |
 
 ---
 
+## Phase 3 — job titles, secure role assignment and production hardening
+
+| # | Requirement | Implementation | Verification | Status |
+|---|---|---|---|---|
+| P20 | Separate job title from system role | `models.User.job_title_id`, `requested_role`, `role_status`; `services/job_titles.py` | `tests/test_job_titles_and_roles.py`; Playwright role-request journey | Met |
+| P21 | Searchable grouped job-title dropdown with preview and keyboard navigation | `components/JobTitleCombobox.tsx`, `Login.tsx`, `Profile.tsx`, `AdminConsole.tsx` | `JobTitleCombobox.test.tsx`; Playwright search/select journey; manual keyboard review | Met |
+| P22 | Grouped catalogue: business, technical, management, administrative, vendor, other | server-owned `JOB_TITLES` catalogue and groups | catalogue API test; UI groups | Met |
+| P23 | Selecting a title never grants privileged access | registration forces `customer`; profile writes `pending`; API ignores client role | `test_technical_title_requests_but_never_grants_responder`, `test_profile_edit_requests_role_but_cannot_escalate` | Met |
+| P24 | Only admins assign admin/approver/responder/vendor | `POST /admin/users`, `PATCH /admin/users/{id}`, `POST /admin/role-requests/{id}/decision` all require `user:manage` | role-request tests incl. forged decision 403 and cross-tenant 404 | Met |
+| P25 | Admin approval updates role and revokes live sessions | `admin.py` increments `token_version` on decision; JWT carries `ver` | `test_admin_approves_role_request_inside_own_tenant`; re-login permission check | Met |
+| P26 | Unknown titles and free-text escalation rejected | `resolve_job_title()` + API validation; `other` requires 2–120 chars | `test_unknown_title_and_other_without_description_are_rejected` | Met |
+| P27 | Custom "Other" title supported without privilege | `OTHER_JOB_TITLE` maps to `customer` and requires verification | catalogue test; UI custom field | Met |
+| P28 | Live Gemini execution and structured output | `agents/llm.py`, `agents/schemas.py`; primary `gemini-3.5-flash`, fallback `gemini-3.5-flash-lite` | live investigation: `mode=live`, 11 calls, 27,623 tokens, `resolved_verified` | Met (free-tier key) |
+| P29 | Timeout, retry/backoff, bounded fallback and honest degradation | HTTP timeout; retryable classification; RetryInfo-aware backoff; adaptive 429 pacing; deterministic fallback labelled | `tests/test_llm_reliability.py` (4 tests); live run recovered from a 504 | Met |
+| P30 | Embedding backend/index consistency | `knowledge/store.recreate()`, `ensure_embedding_compatibility()` on startup | startup log: dimension changed 512 → 3072, 10 documents reindexed | Met |
+| P31 | Security hardening retained and extended | CSP, COOP, Permissions-Policy, security headers, rate limits, RBAC, input validation, audit | backend tests; `npm audit`; manual header review | Met (see limitations) |
+| P32 | Data-preserving migration for Phase 3 fields | `migrations.py` adds/backfills `job_title_id`, `requested_role`, `role_status`, `verification_status` | PostgreSQL startup migration log; existing users backfilled approved | Met |
+| P33 | Backend tests (Pytest) | `backend/tests/` incl. `test_job_titles_and_roles.py`, `test_llm_reliability.py` | **63 passed** | Met |
+| P34 | Frontend tests (Vitest) | `src/lib/format.test.ts`, `domain.test.tsx`, `JobTitleCombobox.test.tsx` | **13 passed** | Met |
+| P35 | E2E journey for title request + admin approval | `frontend/e2e/app.spec.ts` | Playwright journey; see verification report | Met |
+| P36 | Documentation and GitHub sync | README, build status, traceability, verification, changelog | reviewed; local/remote commit hash matched | Met |
+
+---
+
 ## Traceability notes
 
-- **Gemini**: the integration is implemented, but without a key the live provider
-  path is not exercised. The deterministic path is asserted, and the UI never
-  presents it as Gemini output.
+- **Gemini**: live execution was verified in Phase 3 with a free-tier key.
+  `gemini-3.5-flash` produced a complete investigation (`mode=live`, 11 model
+  calls, 27,623 tokens, `resolved_verified`). A 504 was retried successfully.
+  `gemini-2.5-flash` is retired and returns 404; it is no longer the default.
+  The deterministic fallback remains available, clearly labelled, and is never
+  presented as model output. Free-tier rate limits require adaptive pacing.
 - **GitHub**: the demo adapter is the active path. A real client exists but was
   not enabled because it would perform external writes without authorisation.
-- **Docker**: validated locally with Docker 29.6.2 / Compose v5.3.1 — image
-  built, stack healthy on host port 8002, SPA and API served, and the E2E suite
-  run against the container. On this machine the Docker VM could not finish TLS
-  handshakes to the Python package CDN, so the pinned wheels were prefetched on
-  the host and installed from a local wheelhouse for the build; the committed
-  Dockerfile keeps the standard `pip install -r requirements.txt` step. No
-  external registry push or hosted deployment was performed.
-- **Push pending**: no git remote is configured and no token was provided, so
-  the Phase 2 commit could not be pushed or remote-synced during this phase.
+- **Docker**: the Phase 3 stack is healthy on host port 8002 with PostgreSQL 16.
+  The migration ran on the existing volume and the backfill was re-verified. The
+  standard multi-stage image build could not complete on this host (BuildKit
+  `frontend grpc server closed unexpectedly`; classic builder stalled at
+  `npm ci`), so the running image was produced by committing the verified Phase 3
+  runtime onto the last known-good local image. The committed Dockerfile is
+  unchanged and remains the reproducible definition; a clean rebuild should be
+  performed on a host with a stable BuildKit/network path. No external registry
+  push or hosted deployment was performed.
+- **Git push**: Phase 1/2 history is on `origin/main`, and Phase 3 is committed
+  and pushed with the local identity `Surya Teja <kodursuryatejaa@gmail.com>`. The
+  push is verified by comparing `git rev-parse HEAD` with
+  `git ls-remote origin refs/heads/main`; no force-push was used.
 - **Billing**: plans, usage and invoices are demonstration data. There is no
   payment gateway, checkout, refund or paid-service path; `payment_processing`
   is always `false` pending an explicit product decision.

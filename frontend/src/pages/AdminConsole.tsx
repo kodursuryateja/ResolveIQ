@@ -2,12 +2,14 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Building2,
   CheckCircle2,
+  ClipboardCheck,
   Plus,
   Search,
   ShieldCheck,
   Trash2,
   Users,
   Wrench,
+  XCircle,
 } from "lucide-react";
 import { PageHeader } from "../components/layout/AppShell";
 import {
@@ -24,6 +26,7 @@ import {
   Skeleton,
 } from "../components/ui/primitives";
 import { RoleBadge, roleLabel } from "../components/domain";
+import { JobTitleCombobox } from "../components/JobTitleCombobox";
 import { useAuth } from "../lib/auth";
 import { api, ApiError } from "../lib/api";
 import { formatDate } from "../lib/format";
@@ -32,17 +35,19 @@ import type {
   AdminUserCreate,
   AdminUserUpdate,
   Role,
+  RoleDecision,
   User,
   Vendor,
 } from "../lib/types";
 
 const ROLES: Role[] = ["customer", "responder", "approver", "vendor", "admin"];
-type Tab = "users" | "vendors" | "organization";
+type Tab = "users" | "requests" | "vendors" | "organization";
 
 export function AdminConsolePage() {
   const { user } = useAuth();
   const [tab, setTab] = useState<Tab>("users");
   const [users, setUsers] = useState<User[]>([]);
+  const [roleRequests, setRoleRequests] = useState<User[]>([]);
   const [vendors, setVendors] = useState<Vendor[]>([]);
   const [org, setOrg] = useState<AdminOrganization | null>(null);
   const [loading, setLoading] = useState(true);
@@ -59,12 +64,14 @@ export function AdminConsolePage() {
   const load = useCallback(async () => {
     setError(null);
     try {
-      const [userRows, vendorRows, organization] = await Promise.all([
+      const [userRows, requestRows, vendorRows, organization] = await Promise.all([
         api<User[]>("/admin/users?limit=300"),
+        api<User[]>("/admin/role-requests?status=pending"),
         api<Vendor[]>("/admin/vendors"),
         api<AdminOrganization>("/admin/organization"),
       ]);
       setUsers(userRows);
+      setRoleRequests(requestRows);
       setVendors(vendorRows);
       setOrg(organization);
     } catch (err) {
@@ -102,6 +109,27 @@ export function AdminConsolePage() {
     window.setTimeout(() => setNotice(null), 4000);
   };
 
+  const decideRole = async (member: User, decision: RoleDecision) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/admin/role-requests/${member.id}/decision`, {
+        method: "POST",
+        body: decision,
+      });
+      flash(
+        decision.decision === "approve"
+          ? `${member.name} approved as ${roleLabel((decision.role ?? member.requested_role ?? "customer") as Role)}.`
+          : `${member.name}'s role request was rejected; their assigned role is unchanged.`,
+      );
+      await load();
+    } catch (err) {
+      handleError(err, "Unable to record the role decision");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div className="mx-auto max-w-[1300px]">
       <PageHeader
@@ -131,6 +159,7 @@ export function AdminConsolePage() {
         {(
           [
             ["users", "Users & roles", <Users key="u" className="h-3.5 w-3.5" />],
+            ["requests", "Role requests", <ClipboardCheck key="r" className="h-3.5 w-3.5" />],
             ["vendors", "Vendors", <Wrench key="v" className="h-3.5 w-3.5" />],
             ["organization", "Organisation", <Building2 key="o" className="h-3.5 w-3.5" />],
           ] as const
@@ -166,14 +195,16 @@ export function AdminConsolePage() {
             </Select>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[820px] text-left">
+            <table className="w-full min-w-[1120px] text-left">
               <thead>
                 <tr className="border-b border-border bg-ice/60 text-[10.5px] uppercase tracking-wide text-slate-500">
                   <th className="px-4 py-2.5 font-semibold">Member</th>
-                  <th className="px-4 py-2.5 font-semibold">Role</th>
-                  <th className="px-4 py-2.5 font-semibold">Title</th>
-                  <th className="px-4 py-2.5 font-semibold">Vendor</th>
-                  <th className="px-4 py-2.5 font-semibold">Status</th>
+                  <th className="px-4 py-2.5 font-semibold">Job title</th>
+                  <th className="px-4 py-2.5 font-semibold">Requested role</th>
+                  <th className="px-4 py-2.5 font-semibold">Assigned role</th>
+                  <th className="px-4 py-2.5 font-semibold">Organisation</th>
+                  <th className="px-4 py-2.5 font-semibold">Account</th>
+                  <th className="px-4 py-2.5 font-semibold">Approval</th>
                   <th className="px-4 py-2.5 font-semibold">Last login</th>
                   <th className="px-4 py-2.5" />
                 </tr>
@@ -187,12 +218,31 @@ export function AdminConsolePage() {
                         <p className="text-[12.5px] font-medium text-storm">{member.name}</p>
                         <p className="text-[11px] text-slate-500">{member.email}</p>
                       </td>
+                      <td className="px-4 py-3">
+                        <p className="text-[11.5px] text-slate-600">{member.title ?? "—"}</p>
+                        {vendor ? <p className="text-[10px] text-slate-400">{vendor.name}</p> : null}
+                      </td>
+                      <td className="px-4 py-3 text-[11.5px] text-slate-600">
+                        {member.requested_role ? roleLabel(member.requested_role as Role) : "—"}
+                      </td>
                       <td className="px-4 py-3"><RoleBadge role={member.role} /></td>
-                      <td className="px-4 py-3 text-[11.5px] text-slate-600">{member.title ?? "—"}</td>
-                      <td className="px-4 py-3 text-[11.5px] text-slate-600">{vendor?.name ?? "—"}</td>
+                      <td className="px-4 py-3 text-[11.5px] text-slate-600">{member.org_name ?? "—"}</td>
                       <td className="px-4 py-3">
                         <Badge tone={member.is_active ? "success" : "critical"}>{member.is_active ? "active" : "inactive"}</Badge>
                         {member.is_demo ? <Badge tone="warning" className="ml-1">demo</Badge> : null}
+                      </td>
+                      <td className="px-4 py-3">
+                        <Badge
+                          tone={
+                            member.role_status === "pending"
+                              ? "warning"
+                              : member.role_status === "rejected"
+                                ? "critical"
+                                : "success"
+                          }
+                        >
+                          {member.role_status ?? "approved"}
+                        </Badge>
                       </td>
                       <td className="px-4 py-3 text-[11px] text-slate-500">{member.last_login_at ? formatDate(member.last_login_at) : "never"}</td>
                       <td className="px-4 py-3 text-right">
@@ -229,6 +279,64 @@ export function AdminConsolePage() {
           <div className="border-t border-border px-4 py-2.5 text-[11px] text-slate-500">
             {filtered.length} of {users.length} members · {roleCounts.get("admin") ?? 0} administrators · {roleCounts.get("responder") ?? 0} responders · {roleCounts.get("approver") ?? 0} approvers
           </div>
+        </Card>
+      ) : tab === "requests" ? (
+        <Card>
+          <CardHeader
+            title="Pending role requests"
+            subtitle="A job title can request a role, but only an administrator grants it."
+            icon={<ClipboardCheck className="h-4 w-4" />}
+            action={<Badge tone={roleRequests.length ? "warning" : "success"}>{roleRequests.length} pending</Badge>}
+          />
+          {roleRequests.length === 0 ? (
+            <div className="px-5 py-10 text-center text-[12.5px] text-slate-500">
+              No role requests are waiting. Self-registered users stay business users until they request a
+              specialist title from their profile.
+            </div>
+          ) : (
+            <div className="divide-y divide-border">
+              {roleRequests.map((member) => (
+                <div key={member.id} className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="min-w-0">
+                    <p className="text-[12.5px] font-medium text-storm">{member.name}</p>
+                    <p className="text-[11px] text-slate-500">{member.email} · {member.org_name ?? "—"}</p>
+                    <p className="mt-1 text-[11.5px] text-slate-600">
+                      Job title <strong>{member.title ?? "—"}</strong> requests{" "}
+                      <strong>{roleLabel((member.requested_role ?? "customer") as Role)}</strong>.
+                      Currently assigned <strong>{roleLabel(member.role)}</strong>.
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={busy}
+                      onClick={() => {
+                        if (!window.confirm(`Reject ${member.name}'s request? Their assigned role stays unchanged.`)) return;
+                        void decideRole(member, { decision: "reject" });
+                      }}
+                    >
+                      <XCircle className="h-3.5 w-3.5" /> Reject
+                    </Button>
+                    <Button
+                      size="sm"
+                      disabled={busy}
+                      onClick={() => void decideRole(member, {
+                        decision: "approve",
+                        role: (member.requested_role ?? "customer") as Role,
+                      })}
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" /> Approve {roleLabel((member.requested_role ?? "customer") as Role)}
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          <p className="border-t border-border px-5 py-3 text-[11px] leading-relaxed text-slate-500">
+            Approval is enforced by the API using your assigned administrator role. Approving a vendor request
+            still requires the account to be linked to one of this organisation&apos;s vendors.
+          </p>
         </Card>
       ) : tab === "vendors" ? (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -357,11 +465,27 @@ function CreateUserDialog({
   onCreated: () => Promise<void>;
   onError: (err: unknown) => void;
 }) {
-  const [form, setForm] = useState<AdminUserCreate>({ name: "", email: "", password: "", role: "customer", title: "" });
+  const [form, setForm] = useState<AdminUserCreate>({
+    name: "",
+    email: "",
+    password: "",
+    role: "customer",
+    job_title_id: "business_user",
+    custom_job_title: "",
+  });
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (open) setForm({ name: "", email: "", password: "", role: "customer", title: "" });
+    if (open) {
+      setForm({
+        name: "",
+        email: "",
+        password: "",
+        role: "customer",
+        job_title_id: "business_user",
+        custom_job_title: "",
+      });
+    }
   }, [open]);
 
   const submit = async () => {
@@ -408,9 +532,15 @@ function CreateUserDialog({
             {ROLES.map((role) => <option key={role} value={role}>{roleLabel(role)}</option>)}
           </Select>
         </div>
-        <div>
-          <Label htmlFor="new-title">Job title</Label>
-          <Input id="new-title" value={form.title ?? ""} onChange={(e) => setForm({ ...form, title: e.target.value })} />
+        <div className="sm:col-span-2">
+          <JobTitleCombobox
+            id="new-job-title"
+            value={form.job_title_id ?? null}
+            onChange={(next) => setForm({ ...form, job_title_id: next })}
+            customTitle={form.custom_job_title ?? ""}
+            onCustomTitleChange={(next) => setForm({ ...form, custom_job_title: next })}
+            hint="Requests a role; the assigned role below wins"
+          />
         </div>
         {form.role === "vendor" ? (
           <div>
@@ -450,7 +580,8 @@ function EditUserDialog({
       setForm({
         name: userRecord.name,
         role: userRecord.role,
-        title: userRecord.title ?? "",
+        job_title_id: userRecord.job_title_id ?? null,
+        custom_job_title: "",
         is_active: userRecord.is_active,
         vendor_id: userRecord.vendor_id ?? null,
       });
@@ -488,9 +619,15 @@ function EditUserDialog({
           <Label htmlFor="edit-name">Full name</Label>
           <Input id="edit-name" value={form.name ?? ""} onChange={(e) => setForm({ ...form, name: e.target.value })} />
         </div>
-        <div>
-          <Label htmlFor="edit-title">Job title</Label>
-          <Input id="edit-title" value={form.title ?? ""} onChange={(e) => setForm({ ...form, title: e.target.value })} />
+        <div className="sm:col-span-2">
+          <JobTitleCombobox
+            id="edit-job-title"
+            value={form.job_title_id ?? null}
+            onChange={(next) => setForm({ ...form, job_title_id: next })}
+            customTitle={form.custom_job_title ?? ""}
+            onCustomTitleChange={(next) => setForm({ ...form, custom_job_title: next })}
+            hint="Independent of the assigned role"
+          />
         </div>
         <div>
           <Label htmlFor="edit-role">Role</Label>

@@ -6,7 +6,62 @@ semantic versioning for application releases.
 
 ---
 
-## [2.0.0] — 2026-12-09 — Phase 2: multi-tenant enterprise roles
+## [3.0.0] – 2026-12-10 – Phase 3: job titles, secure role assignment and hardening
+
+### Added
+
+- **Server-owned job-title catalogue** (`backend/app/services/job_titles.py`) with
+  six groups (business, technical, management, administrative, vendor, other),
+  role requests, responsibilities and verification guidance. The browser never
+  invents a title: ids are validated by the API.
+- **Searchable grouped job-title combobox** (`JobTitleCombobox.tsx`) with keyboard
+  navigation, grouped results, role/responsibility preview, mobile layout and a
+  custom "Other" title that still requires verification.
+- **Secure role-request workflow**: self-registration always creates a `customer`;
+  a privileged title records `requested_role` + `role_status="pending"`; only an
+  administrator can approve or reject it. Approval updates the assigned role,
+  increments `token_version` (revoking live sessions) and writes an audit event.
+- **Admin role-request queue** and pending/rejected banners on the member profile.
+- **Phase 3 schema migration** adding `job_title_id`, `requested_role`,
+  `role_status` and `verification_status` with backfill for existing accounts.
+- **Hardening headers**: Content-Security-Policy, COOP, Permissions-Policy and the
+  existing security headers, with Swagger/ReDoc CDN assets explicitly allowed.
+- **Model-reliability controls**: bounded primary→fallback model fallback, explicit
+  HTTP timeout, retry classification, provider `retryDelay` parsing, adaptive
+  429 pacing and honest deterministic fallback.
+- **Embedding compatibility check** that recreates the Chroma collection and
+  reindexes knowledge when the provider dimension changes.
+- **13 new automated tests**: 7 job-title/role tests and 4 LLM reliability tests on
+  the backend; `JobTitleCombobox.test.tsx` on the frontend; a fourth Playwright
+  journey for title request + administrator approval.
+
+### Changed
+
+- Default Gemini model is now `gemini-3.5-flash` with `gemini-3.5-flash-lite` as
+  fallback. The retired `gemini-2.5-flash` is no longer used.
+- API version is `3.0.0`; `/api/health` reports it.
+- Demo seeding is gated by `SEED_DEMO_USERS`; the demonstration chooser is clearly
+  labelled and the login form is never pre-filled.
+
+### Fixed
+
+- Retired-model 404s, 503/504 provider failures and free-tier 429 limits no
+  longer break a run: they retry, pace or degrade with a visible label.
+- A stale 512-dimension Chroma index was detected at startup and rebuilt for the
+  3072-dimension embedding model.
+- Profile role-request resolution now records the requested role when an
+  administrator approves a title that matches the already-assigned role.
+
+### Security
+
+- Password hashing (PBKDF2), revocable JWT sessions, rate limiting, CSRF/CORS
+  controls, input validation, RBAC and tenant isolation remain enforced.
+- No secrets are committed or logged; `.env` files stay ignored.
+- Payments, email/SMS and paid external services remain disabled.
+
+---
+
+## [2.0.0] – 2026-12-09 – Phase 2: multi-tenant enterprise roles
 
 ### Added
 

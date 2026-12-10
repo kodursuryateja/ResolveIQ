@@ -17,6 +17,7 @@ from sqlalchemy import select
 
 from .config import settings
 from .db import SessionLocal, init_db
+from .services.job_titles import default_title
 from .models import (
     BillingAccount,
     BillingPlan,
@@ -160,6 +161,7 @@ def seed_users() -> None:
         _seed_vendors(db)
         _seed_billing(db)
         for email, name, role, title, org_id, vendor_id in DEMO_USERS:
+            seeded_title = default_title(role)
             existing = db.scalar(select(User).where(User.email == email))
             if existing:
                 # Backfill organisation data without overwriting credentials.
@@ -169,6 +171,10 @@ def seed_users() -> None:
                     existing.vendor_id = vendor_id
                 if not existing.title:
                     existing.title = title
+                if not existing.job_title_id:
+                    existing.job_title_id = seeded_title.id
+                if not existing.requested_role:
+                    existing.requested_role = role
                 existing.is_demo = True
                 continue
             db.add(
@@ -177,6 +183,10 @@ def seed_users() -> None:
                     name=name,
                     role=role,
                     title=title,
+                    job_title_id=seeded_title.id,
+                    requested_role=role,
+                    role_status="approved",
+                    verification_status="verified",
                     org_id=org_id,
                     vendor_id=vendor_id,
                     password_hash=hash_password(settings.demo_password),
@@ -211,12 +221,14 @@ def demo_credentials() -> list[dict]:
 def bootstrap() -> None:
     init_db()
     seed_users()
-    from .knowledge.service import seed_knowledge
+    from .knowledge.service import ensure_embedding_compatibility, seed_knowledge
 
     with SessionLocal() as db:
         try:
             result = seed_knowledge(db)
             logger.info("knowledge seed: %s", result)
+            compatible = ensure_embedding_compatibility(db)
+            logger.info("knowledge index: %s", compatible)
         except Exception:  # pragma: no cover - seeding must not block startup
             logger.exception("knowledge seeding failed")
     if not settings.llm_configured:

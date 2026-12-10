@@ -16,7 +16,7 @@ from ..security import RISK_APPROVAL_MATRIX, ROLE_PERMISSIONS, ROLES, require
 from ..seed import demo_credentials
 from ..tools import registry
 
-VERSION = "2.0.0"
+VERSION = "3.0.0"
 router = APIRouter(tags=["System"])
 
 

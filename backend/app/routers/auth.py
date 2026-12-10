@@ -34,6 +34,7 @@ from ..security import (
 )
 from ..seed import demo_credentials
 from ..services.audit import audit
+from ..services.job_titles import catalog as job_title_catalog, resolve_job_title
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
@@ -105,11 +106,30 @@ def register(payload: RegisterRequest, request: Request, db: Session = Depends(g
     if org is None or org.status != "active":
         raise HTTPException(status_code=404, detail="Organisation registration code is not valid")
 
+    title_id = payload.job_title_id
+    custom_title = payload.custom_job_title
+    if not title_id and payload.title:
+        # Legacy free-text registrations are matched to the catalogue; arbitrary
+        # free text is not accepted as a job title.
+        match = next(
+            (item for item in job_title_catalog()["titles"]
+             if item["title"].lower() == payload.title.strip().lower()),
+            None,
+        )
+        if match is None:
+            raise HTTPException(status_code=422, detail="Select a job title from the catalogue.")
+        title_id = match["id"]
+    item, display_title = resolve_job_title(title_id or "business_user", custom_title)
+    requested_role = item.requested_role
     user = User(
         email=email,
         name=payload.name.strip(),
         role=SELF_REGISTER_ROLE,
-        title=payload.title,
+        title=display_title,
+        job_title_id=item.id,
+        requested_role=requested_role,
+        role_status="approved" if requested_role == SELF_REGISTER_ROLE else "pending",
+        verification_status="verified" if requested_role == SELF_REGISTER_ROLE else "pending",
         org_id=org.id,
         password_hash=hash_password(payload.password),
         is_demo=False,
@@ -178,6 +198,12 @@ def demo_accounts():
 # --------------------------------------------------------------------------- #
 # Profile & self-service
 # --------------------------------------------------------------------------- #
+@router.get("/job-titles")
+def job_titles():
+    """Public catalogue. The API still owns the title → requested-role mapping."""
+    return job_title_catalog()
+
+
 @router.get("/profile", response_model=UserOut)
 def get_profile(
     user: User = Depends(require("profile:read")),
@@ -193,7 +219,32 @@ def update_profile(
     user: User = Depends(require("profile:write")),
     db: Session = Depends(get_db),
 ):
-    for field in ("name", "title", "phone", "timezone"):
+    audit_note = ""
+    title_id = payload.job_title_id
+    if not title_id and payload.title is not None:
+        match = next(
+            (item for item in job_title_catalog()["titles"]
+             if item["title"].lower() == payload.title.strip().lower()),
+            None,
+        )
+        if match is None:
+            raise HTTPException(status_code=422, detail="Select a job title from the catalogue.")
+        title_id = match["id"]
+    if title_id:
+        item, display_title = resolve_job_title(title_id, payload.custom_job_title)
+        user.title = display_title
+        user.job_title_id = item.id
+        if item.requested_role == user.role:
+            user.requested_role = item.requested_role
+            user.role_status = "approved"
+            user.verification_status = "verified"
+        else:
+            # A title change may request a role, but it never grants one.
+            user.requested_role = item.requested_role
+            user.role_status = "pending"
+            user.verification_status = "pending"
+        audit_note = f"job_title={item.id}; requested_role={item.requested_role}"
+    for field in ("name", "phone", "timezone"):
         value = getattr(payload, field)
         if value is not None:
             setattr(user, field, value.strip() or None)
@@ -202,7 +253,7 @@ def update_profile(
     audit(
         db, actor=user.email, actor_role=user.role, action="profile.update",
         resource_type="user", resource_id=user.id, org_id=user.org_id,
-        ip=_client_ip(request),
+        ip=_client_ip(request), detail=audit_note or "profile fields updated",
     )
     return user_out(db, user)
 

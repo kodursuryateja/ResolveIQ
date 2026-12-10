@@ -71,6 +71,12 @@ class User(Base, TimestampMixin):
     )
     vendor_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
     title: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    job_title_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # Requested versus assigned role are deliberately separate.  A job title can
+    # request a role but never grants it without an administrator decision.
+    requested_role: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    role_status: Mapped[str] = mapped_column(String(24), default="approved")
+    verification_status: Mapped[str] = mapped_column(String(24), default="verified")
     phone: Mapped[str | None] = mapped_column(String(40), nullable=True)
     timezone: Mapped[str | None] = mapped_column(String(64), nullable=True)
     password_hash: Mapped[str] = mapped_column(String(255))

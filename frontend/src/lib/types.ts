@@ -45,6 +45,8 @@ export type WorkflowStatus =
   | "failed"
   | "cancelled";
 
+export type RoleStatus = "approved" | "pending" | "rejected";
+
 export interface User {
   id: string;
   email: string;
@@ -55,10 +57,43 @@ export interface User {
   org_name?: string | null;
   vendor_id?: string | null;
   title?: string | null;
+  job_title_id?: string | null;
+  requested_role?: string | null;
+  role_status?: RoleStatus;
+  verification_status?: string | null;
   phone?: string | null;
   timezone?: string | null;
   is_demo?: boolean;
   last_login_at?: string | null;
+}
+
+export interface JobTitle {
+  id: string;
+  title: string;
+  group: string;
+  requested_role: Role;
+  requested_role_label: string;
+  responsibilities: string;
+  requires_verification: boolean;
+}
+
+export interface JobTitleGroup {
+  name: string;
+  titles: JobTitle[];
+}
+
+export interface JobTitleCatalog {
+  groups: JobTitleGroup[];
+  titles: JobTitle[];
+  minimum_role: Role;
+  notice: string;
+}
+
+export interface RoleDecision {
+  decision: "approve" | "reject";
+  role?: Role;
+  vendor_id?: string | null;
+  note?: string | null;
 }
 
 export interface AuthSession {
@@ -74,12 +109,14 @@ export interface RegisterPayload {
   email: string;
   password: string;
   organization_code: string;
-  title?: string | null;
+  job_title_id?: string | null;
+  custom_job_title?: string | null;
 }
 
 export interface ProfileUpdate {
   name?: string;
-  title?: string | null;
+  job_title_id?: string | null;
+  custom_job_title?: string | null;
   phone?: string | null;
   timezone?: string | null;
 }
@@ -410,14 +447,16 @@ export interface AdminUserCreate {
   email: string;
   password: string;
   role: Role;
-  title?: string | null;
+  job_title_id?: string | null;
+  custom_job_title?: string | null;
   vendor_id?: string | null;
 }
 
 export interface AdminUserUpdate {
   name?: string;
   role?: Role;
-  title?: string | null;
+  job_title_id?: string | null;
+  custom_job_title?: string | null;
   is_active?: boolean;
   vendor_id?: string | null;
 }

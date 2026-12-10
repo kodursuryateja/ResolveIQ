@@ -116,6 +116,19 @@ async def observability_middleware(request: Request, call_next):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    # The SPA loads only same-origin bundles/assets.  Inline styles are required
+    # by the design system's runtime style attributes; no inline scripts or
+    # third-party origins are permitted.  FastAPI's generated Swagger/ReDoc
+    # pages load their own CDN assets, so they are exempt from this policy.
+    if not (path.startswith("/api/docs") or path.startswith("/api/redoc")):
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; base-uri 'self'; frame-ancestors 'none'; "
+            "img-src 'self' data:; font-src 'self' data:; "
+            "style-src 'self' 'unsafe-inline'; script-src 'self'; "
+            "connect-src 'self'; object-src 'none'; form-action 'self'"
+        )
     if path.startswith("/api"):
         logger.info("%s %s -> %s in %sms", request.method, path, response.status_code, duration)
     return response

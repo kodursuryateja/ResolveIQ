@@ -18,6 +18,7 @@ from ..schemas import (
     AdminUserCreate,
     AdminUserUpdate,
     OrganizationOut,
+    RoleDecision,
     UserOut,
     VendorCreate,
     VendorOut,
@@ -30,6 +31,7 @@ from ..security import (
     validate_password_strength,
 )
 from ..services.audit import audit
+from ..services.job_titles import catalog as job_title_catalog, default_title, resolve_job_title
 from .auth import user_out
 
 router = APIRouter(prefix="/admin", tags=["Administration"])
@@ -40,6 +42,18 @@ def _org_user(db: Session, admin: User, user_id: str) -> User:
     if row is None or row.org_id != admin.org_id:
         raise HTTPException(status_code=404, detail="User not found")
     return row
+
+
+def _resolve_title(job_title_id: str | None, custom_job_title: str | None, role: str):
+    """Return the catalogue title for an administrator change.
+
+    Missing selections fall back to the title that matches the assigned role;
+    arbitrary free text is never accepted as a title.
+    """
+    if job_title_id:
+        return resolve_job_title(job_title_id, custom_job_title)
+    fallback = default_title(role)
+    return fallback, fallback.title
 
 
 @router.get("/organization", response_model=AdminOrganizationOut)
@@ -93,11 +107,16 @@ def create_user(
         if vendor is None or vendor.org_id != admin.org_id:
             raise HTTPException(status_code=422, detail="A valid vendor for this organisation is required")
         vendor_id = vendor.id
+    item, display_title = _resolve_title(payload.job_title_id, payload.custom_job_title, role)
     user = User(
         email=email,
         name=payload.name.strip(),
         role=role,
-        title=payload.title,
+        title=display_title,
+        job_title_id=item.id,
+        requested_role=role,
+        role_status="approved",
+        verification_status="verified",
         org_id=admin.org_id,
         vendor_id=vendor_id,
         password_hash=hash_password(payload.password),
@@ -128,8 +147,25 @@ def update_user(
     if payload.name is not None:
         target.name = payload.name.strip()
         changed.append("name")
-    if payload.title is not None:
-        target.title = payload.title.strip() or None
+    if payload.job_title_id is not None:
+        item, display_title = _resolve_title(
+            payload.job_title_id, payload.custom_job_title, payload.role or target.role
+        )
+        target.title = display_title
+        target.job_title_id = item.id
+        changed.append(f"job_title={item.id}")
+    elif payload.title is not None:
+        # Legacy free-text titles are matched to the catalogue; arbitrary text is
+        # rejected so the catalogue remains the single source of truth.
+        match = next(
+            (item for item in job_title_catalog()["titles"]
+             if item["title"].lower() == payload.title.strip().lower()),
+            None,
+        )
+        if match is None:
+            raise HTTPException(status_code=422, detail="Select a job title from the catalogue.")
+        target.title = match["title"]
+        target.job_title_id = match["id"]
         changed.append("title")
     if payload.is_active is not None:
         if target.id == admin.id and not payload.is_active:
@@ -143,6 +179,9 @@ def update_user(
         if target.id == admin.id and role != "admin":
             raise HTTPException(status_code=422, detail="You cannot remove your own administrator role")
         target.role = role
+        target.requested_role = role
+        target.role_status = "approved"
+        target.verification_status = "verified"
         changed.append(f"role={role}")
         if role == "vendor":
             vendor = db.get(Vendor, payload.vendor_id or target.vendor_id or "")
@@ -179,6 +218,69 @@ def deactivate_user(
     audit(
         db, actor=admin.email, actor_role=admin.role, action="admin.user_deactivate",
         resource_type="user", resource_id=target.id, org_id=admin.org_id,
+        ip=request.client.host if request.client else None,
+    )
+    return user_out(db, target)
+
+
+@router.get("/role-requests", response_model=list[UserOut])
+def list_role_requests(
+    user: User = Depends(require("user:manage")),
+    db: Session = Depends(get_db),
+    status: str = Query("pending"),
+):
+    """Accounts whose job title requests a role their assigned role does not grant."""
+    if status not in {"pending", "approved", "rejected", "all"}:
+        raise HTTPException(status_code=422, detail="Unknown role-request status")
+    stmt = select(User).where(User.org_id == user.org_id)
+    if status != "all":
+        stmt = stmt.where(User.role_status == status)
+    rows = db.scalars(stmt.order_by(User.created_at)).all()
+    return [user_out(db, row) for row in rows]
+
+
+@router.post("/role-requests/{user_id}/decision", response_model=UserOut)
+def decide_role_request(
+    user_id: str,
+    payload: RoleDecision,
+    request: Request,
+    admin: User = Depends(require("user:manage")),
+    db: Session = Depends(get_db),
+):
+    """Approve or reject a requested role.  The API decides, never the client."""
+    target = _org_user(db, admin, user_id)
+    if target.role_status != "pending":
+        raise HTTPException(status_code=409, detail="This role request is no longer pending")
+    changed = f"decision={payload.decision}; requested={target.requested_role}"
+    if payload.decision == "approve":
+        role = normalize_role(payload.role or target.requested_role or "customer")
+        if role not in ROLES:
+            raise HTTPException(status_code=422, detail="Unknown role")
+        if role == "vendor":
+            vendor = db.get(Vendor, payload.vendor_id or target.vendor_id or "")
+            if vendor is None or vendor.org_id != admin.org_id:
+                raise HTTPException(
+                    status_code=422, detail="A valid vendor for this organisation is required"
+                )
+            target.vendor_id = vendor.id
+        else:
+            target.vendor_id = None
+        target.role = role
+        target.requested_role = role
+        target.role_status = "approved"
+        target.verification_status = "verified"
+        changed += f"; assigned={role}"
+    else:
+        target.role_status = "rejected"
+        target.verification_status = "rejected"
+        changed += "; assigned=unchanged"
+    target.token_version = int(target.token_version or 0) + 1
+    db.commit()
+    db.refresh(target)
+    audit(
+        db, actor=admin.email, actor_role=admin.role, action="admin.role_request_decision",
+        resource_type="user", resource_id=target.id, org_id=admin.org_id,
+        detail=changed + (f"; note={payload.note}" if payload.note else ""),
         ip=request.client.host if request.client else None,
     )
     return user_out(db, target)

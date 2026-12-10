@@ -21,7 +21,8 @@ import {
   Select,
   Skeleton,
 } from "../components/ui/primitives";
-import { RoleBadge } from "../components/domain";
+import { RoleBadge, roleLabel } from "../components/domain";
+import { JobTitleCombobox } from "../components/JobTitleCombobox";
 import { useAuth } from "../lib/auth";
 import { api, ApiError } from "../lib/api";
 import { formatDate, relativeTime, titleCase } from "../lib/format";
@@ -41,7 +42,8 @@ export function ProfilePage() {
   const [saving, setSaving] = useState(false);
 
   const [name, setName] = useState(user?.name ?? "");
-  const [title, setTitle] = useState(user?.title ?? "");
+  const [jobTitleId, setJobTitleId] = useState<string | null>(user?.job_title_id ?? null);
+  const [customJobTitle, setCustomJobTitle] = useState("");
   const [phone, setPhone] = useState(user?.phone ?? "");
   const [timezone, setTimezone] = useState(user?.timezone ?? "UTC");
 
@@ -60,7 +62,7 @@ export function ProfilePage() {
       ]);
       setProfile(me);
       setName(me.name);
-      setTitle(me.title ?? "");
+      setJobTitleId(me.job_title_id ?? null);
       setPhone(me.phone ?? "");
       setTimezone(me.timezone ?? "UTC");
       setSessions(sessionRows);
@@ -82,12 +84,27 @@ export function ProfilePage() {
     setError(null);
     setNotice(null);
     try {
+      if (!jobTitleId) {
+        setError("Select a job title from the catalogue.");
+        setSaving(false);
+        return;
+      }
       const next = await api<User>("/auth/profile", {
         method: "PATCH",
-        body: { name: name.trim(), title: title.trim() || null, phone: phone.trim() || null, timezone },
+        body: {
+          name: name.trim(),
+          job_title_id: jobTitleId,
+          custom_job_title: customJobTitle.trim() || null,
+          phone: phone.trim() || null,
+          timezone,
+        },
       });
       setProfile(next);
-      setNotice("Profile updated.");
+      setNotice(
+        next.role_status === "pending"
+          ? "Profile updated. Your new job title requests a different role; an administrator must approve it."
+          : "Profile updated.",
+      );
       await refresh();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Unable to save your profile");
@@ -155,6 +172,21 @@ export function ProfilePage() {
           <CheckCircle2 className="h-3.5 w-3.5" /> {notice}
         </div>
       ) : null}
+      {profile?.role_status === "pending" ? (
+        <div className="mb-4 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-800">
+          <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <span>
+            Your job title requests the <strong>{roleLabel(profile.requested_role ?? "customer")}</strong> role.
+            Your assigned role remains <strong>{roleLabel(profile.role)}</strong> until an organisation
+            administrator approves the request.
+          </span>
+        </div>
+      ) : profile?.role_status === "rejected" ? (
+        <div className="mb-4 flex items-start gap-2 rounded-xl border border-border bg-ice px-3 py-2 text-[12px] text-slate-600">
+          <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          Your role request was not approved. Your current permissions are unchanged.
+        </div>
+      ) : null}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card>
@@ -165,10 +197,14 @@ export function ProfilePage() {
                 <Label htmlFor="profile-name">Full name</Label>
                 <Input id="profile-name" value={name} onChange={(e) => setName(e.target.value)} required />
               </div>
-              <div>
-                <Label htmlFor="profile-title">Job title</Label>
-                <Input id="profile-title" value={title ?? ""} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Service desk analyst" />
-              </div>
+              <JobTitleCombobox
+                id="profile-job-title"
+                value={jobTitleId}
+                onChange={setJobTitleId}
+                customTitle={customJobTitle}
+                onCustomTitleChange={setCustomJobTitle}
+                hint="Changing this can request a role"
+              />
               <div>
                 <Label htmlFor="profile-phone">Phone</Label>
                 <Input id="profile-phone" value={phone ?? ""} onChange={(e) => setPhone(e.target.value)} placeholder="Optional contact number" />

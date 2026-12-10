@@ -65,16 +65,17 @@ class VectorStore:
     def __init__(self) -> None:
         self.backend = "sqlite-cosine"
         self._collection = None
+        self._client = None
         try:
             import chromadb
             from chromadb.config import Settings as ChromaSettings
 
             Path(settings.chroma_dir).mkdir(parents=True, exist_ok=True)
-            client = chromadb.PersistentClient(
+            self._client = chromadb.PersistentClient(
                 path=settings.chroma_dir,
                 settings=ChromaSettings(anonymized_telemetry=False, allow_reset=True),
             )
-            self._collection = client.get_or_create_collection(
+            self._collection = self._client.get_or_create_collection(
                 name=COLLECTION,
                 metadata={"hnsw:space": "cosine"},
                 embedding_function=_EmbeddingFunction(),
@@ -82,6 +83,32 @@ class VectorStore:
             self.backend = "chroma"
         except Exception as exc:  # pragma: no cover - environment dependent
             logger.warning("ChromaDB unavailable (%s); using SQLite cosine fallback", exc)
+            self._collection = None
+
+    def recreate(self) -> None:
+        """Drop and recreate the collection.
+
+        Required when the embedding backend changes (for example when a Gemini
+        key is added to a stack previously indexed with the 512-dimension hashing
+        fallback): a Chroma collection has a fixed vector dimension.  The
+        authoritative chunk text lives in the relational database, so the index
+        is rebuilt without deleting business data.
+        """
+        if self._client is None:
+            return
+        try:
+            try:
+                self._client.delete_collection(COLLECTION)
+            except Exception:  # collection may not exist yet
+                pass
+            self._collection = self._client.get_or_create_collection(
+                name=COLLECTION,
+                metadata={"hnsw:space": "cosine"},
+                embedding_function=_EmbeddingFunction(),
+            )
+            logger.info("vector collection recreated for changed embedding backend")
+        except Exception as exc:  # pragma: no cover
+            logger.warning("vector collection recreate failed: %s", exc)
             self._collection = None
 
     # ------------------------------------------------------------------ #

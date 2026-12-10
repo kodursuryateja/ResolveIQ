@@ -278,6 +278,38 @@ def reindex_document(db: Session, document_id: str) -> KnowledgeDocument | None:
     return index_document(db, doc, text)
 
 
+def ensure_embedding_compatibility(db: Session) -> dict:
+    """Rebuild the vector index when the embedding backend changed.
+
+    The stack may first run without a Gemini key (512-dimension hashing
+    embeddings) and later gain one (3072-dimension Gemini embeddings).  Chroma
+    fixes a collection's dimension, so retrieval would fail after the switch.
+    Chunk text is authoritative in PostgreSQL/SQLite, therefore the index is
+    rebuilt without touching business records or the database volume.
+    """
+    total = int(db.scalar(select(func.count(KnowledgeChunk.id))) or 0)
+    if total == 0:
+        return {"reindexed": 0, "reason": "empty index"}
+    sample = db.scalar(select(KnowledgeChunk).limit(1))
+    if sample is None or not sample.embedding:
+        return {"reindexed": 0, "reason": "no stored embedding"}
+    service = embedding_service()
+    probe = service.embed_query("embedding dimension probe")
+    if len(sample.embedding) == len(probe):
+        return {"reindexed": 0, "reason": "dimensions match", "dimension": len(probe)}
+
+    logger.warning(
+        "embedding dimension changed (%s -> %s); rebuilding knowledge index",
+        len(sample.embedding), len(probe),
+    )
+    get_vector_store().recreate()
+    reindexed = 0
+    for doc in db.scalars(select(KnowledgeDocument)).all():
+        if reindex_document(db, doc.id) is not None:
+            reindexed += 1
+    return {"reindexed": reindexed, "dimension": len(probe)}
+
+
 # --------------------------------------------------------------------------- #
 # Retrieval
 # --------------------------------------------------------------------------- #

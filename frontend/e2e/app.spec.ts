@@ -2,10 +2,10 @@ import { expect, test, type Page } from "@playwright/test";
 
 const PASSWORD = "ResolveIQ!2026";
 
-async function signIn(page: Page, email = "admin@resolveiq.demo") {
+async function signIn(page: Page, email = "admin@resolveiq.demo", password = PASSWORD) {
   await page.goto("/login");
   await page.getByLabel("Work email").fill(email);
-  await page.getByLabel("Password").fill(PASSWORD);
+  await page.getByRole("textbox", { name: /^Password/ }).fill(password);
   await page.getByRole("button", { name: /Sign in/i }).click();
   await expect(page).toHaveURL(/\/$/, { timeout: 20_000 });
   await expect(page.getByRole("link", { name: "Dashboard", exact: true })).toBeVisible();
@@ -24,7 +24,7 @@ test("every role lands on its own dashboard with its own navigation", async ({ p
     await signIn(page, email);
     await expect(page.getByRole("heading", { name: heading })).toBeVisible({ timeout: 20_000 });
     for (const link of links) {
-      await expect(page.getByRole("link", { name: link, exact: true }).first()).toBeVisible();
+      await expect(page.getByRole("link", { name: new RegExp(`^${link}`) }).first()).toBeVisible();
     }
     // Every session is revocable; clearing state between roles keeps the checks honest.
     await page.evaluate(() => window.localStorage.clear());
@@ -61,6 +61,48 @@ test("all static views render for an authorised administrator", async ({ page })
   // Client-side fallback must never swallow unknown API routes.
   const missingApi = await page.request.get("/api/does-not-exist");
   expect(missingApi.status()).toBe(404);
+});
+
+test("searchable job title requests a role and an administrator grants it", async ({ page }) => {
+  const email = `phase3-${Date.now()}@example.test`;
+
+  await page.goto("/login");
+  await page.getByRole("tab", { name: "Register" }).click();
+  await page.getByLabel("Full name").fill("Phase Three Reviewer");
+  await page.getByLabel("Work email").fill(email);
+  await page.getByRole("textbox", { name: /^Password/ }).fill("StrongPassword2026");
+
+  const combobox = page.getByRole("combobox", { name: /Job title/i });
+  await combobox.click();
+  await page.getByRole("searchbox", { name: "Search job titles" }).fill("Software Engineer");
+  await page.getByRole("option", { name: /Software Engineer/ }).click();
+  await expect(page.getByText(/Requests: IT Responder/i)).toBeVisible();
+  await expect(page.getByText(/administrator verification required/i)).toBeVisible();
+
+  await page.getByRole("button", { name: /Create business account/i }).click();
+  await expect(page).toHaveURL(/\/$/, { timeout: 20_000 });
+  // Registration grants only the customer workspace.
+  await expect(page.getByRole("link", { name: "My requests", exact: true })).toBeVisible();
+
+  await page.evaluate(() => window.localStorage.clear());
+  await signIn(page);
+  await page.goto("/admin");
+  await page.getByRole("button", { name: "Role requests" }).click();
+  const request = page.locator("div.flex.flex-col.gap-3").filter({ hasText: email }).first();
+  await expect(request).toBeVisible({ timeout: 20_000 });
+  await expect(request.getByText("Software Engineer")).toBeVisible();
+  await request.getByRole("button", { name: /Approve IT Responder/i }).click();
+  await expect(page.getByText(/Phase Three Reviewer approved as IT Responder/i)).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect(page.locator("div.flex.flex-col.gap-3").filter({ hasText: email })).toHaveCount(0);
+
+  // The backend now returns the responder workspace for the same credentials.
+  await page.evaluate(() => window.localStorage.clear());
+  await signIn(page, email, "StrongPassword2026");
+  await expect(page.getByRole("heading", { name: /Responder command centre/i })).toBeVisible({
+    timeout: 20_000,
+  });
 });
 
 test("a real investigation pauses for approval and never claims a verified fix", async ({ page }) => {

@@ -1,7 +1,7 @@
 # Application verification
 
-**Verified:** 2026-12-09
-**Build:** ResolveIQ 2.0.0 — Phase 2 (multi-tenant enterprise roles)
+**Verified:** 2026-12-10
+**Build:** ResolveIQ 3.0.0 — Phase 3 (job titles, secure role assignment, hardening)
 **Reviewer:** implementation agent, against the running application
 
 This file records what was actually executed, on which build, and what was
@@ -15,12 +15,12 @@ observed. Where something could not be verified it is listed under
 | Item | Value |
 |---|---|
 | Host | Windows, PowerShell |
-| Backend | FastAPI on Python 3.13, app version `2.0.0` |
+| Backend | FastAPI on Python 3.13, app version `3.0.0` |
 | Frontend | React 18 + TypeScript + Vite, production build |
 | Database | PostgreSQL 16 (Docker Compose); SQLite for unit/E2E fixtures |
 | Container | `resolveiq:local`, non-root uid 10001, host port **8002** → container 8000 |
-| Reasoning | Deterministic fallback (no `GEMINI_API_KEY` present) — labelled in the UI |
-| Vector store | ChromaDB in Docker; SQLite cosine fallback in some test runs |
+| Reasoning | Live Google Gemini `gemini-3.5-flash` (fallback `gemini-3.5-flash-lite`); deterministic fallback labelled separately |
+| Vector store | ChromaDB in Docker, 3072-dimension Gemini embeddings; SQLite cosine fallback in some test runs |
 
 Host port 8000 and the surrounding ports belong to other running projects and
 were not touched. ResolveIQ was exercised through `http://127.0.0.1:8002`.
@@ -31,14 +31,21 @@ were not touched. ResolveIQ was exercised through `http://127.0.0.1:8002`.
 
 | Suite | Command | Result |
 |---|---|---|
-| Backend | `backend/.venv/Scripts/python.exe -m pytest -q` | **52 passed** (two consecutive full runs: 16.2 s, 16.9 s) |
-| Frontend unit/component | `npm run test -- --run` | **12 passed** (2 files) |
+| Backend | `backend/.venv/Scripts/python.exe -m pytest tests -q` | **63 passed** (36.76 s) |
+| Frontend unit/component | `npm run test -- --run` | **13 passed** (3 files) |
 | Type check | `npx tsc --noEmit` | **clean** |
 | Production build | `npm run build` | **passed** |
-| End-to-end | `npx playwright test --config playwright.local.ts` | **3 passed** |
+| End-to-end | `npx playwright test` | **4 passed** (21.2 s, deterministic test instance) |
 
 ### What the backend suite covers
 
+- **Phase 3 job titles and role requests:** catalogue grouping and lookup,
+  technical titles requesting but never granting a responder role, unknown titles
+  rejected, custom “Other” requiring a description, profile edits unable to
+  escalate, cross-tenant and non-admin decisions denied, and administrator
+  approval updating the role while revoking sessions.
+- **Model reliability:** primary→fallback selection, retryable status handling,
+  429 `retryDelay` parsing, timeout/backoff bounds and deterministic degradation.
 - Registration rules: public sign-up always creates a `customer` in the tenant
   matching the join code; privileged role requests are ignored; unknown join
   codes fail; duplicate emails fail; weak passwords fail.
@@ -71,7 +78,8 @@ a Postgres checkpointer is still required for true multi-worker concurrency.
 
 ## 3. End-to-end journeys
 
-`frontend/e2e/app.spec.ts` against the Docker stack:
+`frontend/e2e/app.spec.ts` (4 journeys, run against a deterministic local instance
+so **no paid model calls** are made by the test suite):
 
 1. **Five roles, five dashboards.** Signs in as admin, responder, approver,
    customer and vendor in turn and asserts each lands on a distinct heading and
@@ -81,7 +89,14 @@ a Postgres checkpointer is still required for true multi-worker concurrency.
    approvals, register, knowledge, evaluation, audit, settings, organisation
    console, billing, notifications and profile, plus the in-app 404. An unknown
    `/api/*` route still returns HTTP 404 (the SPA fallback does not swallow it).
-3. **Real investigation, real gate, honest outcome.** A **customer** raises a
+3. **Job title requests a role; only an administrator grants it.** A new user
+   opens the grouped searchable combobox, selects **Software Engineer**, and sees
+   “Requests: IT Responder” and “administrator verification required”. After
+   registration the account still lands in the **customer** workspace. An
+   administrator opens *Role requests*, sees the pending title/role with the
+   assigned role unchanged, approves **IT Responder**, and the member re-signs in
+   to the responder workspace. Approval also revokes the prior session.
+4. **Real investigation, real gate, honest outcome.** A **customer** raises a
    request; a **different administrator** signs in, opens the same workspace,
    sees the genuine LangGraph interrupt (`Human approval` / `Sensitive action
    paused`), approves it, and the UI reports `Demo execution · unverified` and
@@ -90,6 +105,24 @@ a Postgres checkpointer is still required for true multi-worker concurrency.
 The separation-of-duties step is intentional: the API forbids approving a
 request you raised, so the test proves that rule instead of working around it.
 
+### Live provider verification (separate from E2E)
+
+A full investigation was run manually against the real Gemini API (free tier)
+through the live container configuration:
+
+| Measure | Result |
+|---|---|
+| Mode | `live` |
+| Calls / tokens | 11 / 27,623 |
+| State / resolution | `completed` / `resolved_verified` |
+| Duration | 273,485 ms |
+| Degraded events | 0 |
+| Verification | groundedness 0.60, citation validity 1.00; 10 claims (6 supported, 4 insufficient) |
+
+The run recovered from a `504 DEADLINE_EXCEEDED` and a read timeout. A unit
+evaluation run completed 6/6 cases with `pass_rate=1.0`. The deterministic path
+remains available and labelled; it was used only for automated tests.
+
 ---
 
 ## 4. Live API isolation checks
@@ -97,8 +130,10 @@ request you raised, so the test proves that rule instead of working around it.
 Performed against a locally running `uvicorn` instance (SQLite, deterministic
 mode) with bearer tokens for the seeded users. Status codes are actual responses.
 The Docker/PostgreSQL stack was checked separately: Northwind administrator saw
-4 seeded requests, Contoso saw 0, the cross-tenant read returned 404, the health
-endpoint was `ok`, the SPA returned 200 and an unknown API route returned 404.
+7 requests (4 seeded plus earlier verification requests), Contoso saw 0, the
+cross-tenant read returned 404, the health endpoint was `ok`, the SPA returned
+200 and an unknown API route returned 404. Phase 3 re-checks confirmed the
+migration left 9 users with a non-null `requested_role` and `approved` status.
 
 | Check | Result |
 |---|---|
@@ -116,7 +151,7 @@ endpoint was `ok`, the SPA returned 200 and an unknown API route returned 404.
 | Vendor calls `/api/billing/summary` | `403` |
 | Customer calls `/api/admin/users` | `403` (`lacks permission 'user:read'`) |
 | Northwind admin reads workspace timeline | `200`, 60 persisted events |
-| Health endpoint in Docker | `200`, `{"status":"ok","version":"2.0.0","database":"ok"}` |
+| Health endpoint in Docker | `200`, `{"status":"ok","version":"3.0.0","database":"ok","llm_configured":true}` |
 
 The tenant read returns **404**, not 403, so the API does not confirm that a
 record exists in another tenant.
@@ -125,7 +160,7 @@ record exists in another tenant.
 
 ## 5. Visual review
 
-Captured from the running application on 2026-12-09 and stored in
+Captured from the running application on 2026-12-10 and stored in
 `docs/screenshots/`:
 
 | Screenshot | What it verifies |
@@ -138,6 +173,9 @@ Captured from the running application on 2026-12-09 and stored in
 | `dashboard-approver.jpeg` | Approval desk: pending decisions, risk ceilings, immutable recent decisions. |
 | `dashboard-customer.jpeg` | Customer workspace: own requests only, lifecycle explainer, in-app updates, read-only plan. |
 | `dashboard-vendor.jpeg` | Vendor portal: assigned-only work, collaboration rules, no approval authority, demonstration-vendor label. |
+| `job-title-dropdown.jpeg` | Phase 3 grouped, searchable job-title combobox: visible group headings, role badges and keyboard focus. |
+| `admin-role-requests.jpeg` | Phase 3 role-request queue: Software Engineer requests IT Responder while the assigned role remains Business user. |
+| `profile-role-pending.jpeg` | Phase 3 member profile: pending-request banner, role preview, verification requirement and unchanged permissions. |
 
 Observations from the review:
 
@@ -149,31 +187,51 @@ Observations from the review:
   what will appear and why.
 - The login page contains no left-hand promotional panel and uses only local
   assets (`frontend/public/assets/login-background.svg`).
+- The job-title control is visibly a separate field from the account role: the
+  pending screen shows the requested role and the current role side by side, so
+  the UI never implies that choosing a title granted access.
 
 ---
 
 ## 6. Docker verification
 
-- `docker compose build app` completed using the committed multi-stage pipeline
-  (Node build → Python runtime).
-- The stack (`app` + `db`) came up with PostgreSQL healthy and the app reachable
-  on host port 8002.
-- `/api/health` returned `200` with `database: ok`.
-- The compiled SPA was served from the same origin; the E2E suite above ran
-  against this container, not a dev server.
-- The idempotent migration added the Phase 2 columns to the pre-existing
-  PostgreSQL volume without deleting data. Dialect differences found during the
-  first attempt (boolean defaults, nested transactions) were fixed with
-  PostgreSQL-compatible DDL and savepoints.
-- Existing `devmind-*` and `changeguard-ai-*` containers were left untouched.
+- The stack (`defaultproject-app-1` + `defaultproject-db-1`) is **healthy** on
+  host port **8002**; `/api/health` returns
+  `{"status":"ok","version":"3.0.0","database":"ok","llm_configured":true}`.
+- Container environment uses `LLM_MODEL=gemini-3.5-flash` and
+  `LLM_FALLBACK_MODEL=gemini-3.5-flash-lite`; the API key is injected from the
+  ignored `backend/.env` through Compose's `--env-file` and is never printed.
+- The idempotent migration added the Phase 3 columns to the pre-existing
+  PostgreSQL volume without deleting data. The organisation backfill initially
+  failed on PostgreSQL with `AmbiguousParameter: inconsistent types deduced for
+  parameter $1` (a bound value reused as `text` and `varchar`); explicit casts
+  fixed it. Re-verified in the database: **9 users, 0 null `requested_role`, all
+  `approved`**.
+- Knowledge was rebuilt from 512 to 3072 dimensions (10 documents) on startup.
+- Existing `devmind-*` and `changeguard-ai-*` containers were left running on
+  their own ports.
+
+### Image-build limitation
+
+The standard multi-stage build could not complete in this environment: BuildKit
+reported `failed to solve: frontend grpc server closed unexpectedly`, and the
+classic builder stalled at `npm ci` (network/build-resource pressure). The
+committed `Dockerfile` is unchanged and still describes the full build. To keep
+the application running and verifiable, the Phase 3 backend code and the
+production `frontend/dist` were copied into the last known-good local image and
+the resulting container was committed as `resolveiq:local`. This is recorded as
+a limitation, not as a successful reproducible image build. The E2E suite was run
+against a deterministic local instance so it makes no paid model calls; the
+container was verified separately through health, environment, migration and
+database checks.
 
 ---
 
 ## 7. Not verified (stated honestly)
 
-1. **Live Gemini reasoning/embeddings.** No API key was provided. The live path
-   compiles and has retry/timeout handling, but no real Gemini response has been
-   observed in this environment.
+1. **Reproducible Docker build on this host.** See the image-build limitation
+   above. The Dockerfile is correct by review, but a clean rebuild should be run
+   where BuildKit and the package network are stable.
 2. **Real GitHub write.** The adapter is a labelled demo; no external repository
    was modified.
 3. **Email/SMS notifications.** Intentionally in-app only.
@@ -181,10 +239,12 @@ Observations from the review:
    `payment_processing = false`; no gateway or checkout exists.
 5. **Horizontal scale.** Graph execution is serialised in-process; a multi-worker
    deployment needs a Postgres checkpointer and an external queue.
-6. **GitHub remote push.** No remote URL or token was provided, so the Phase 2
-   commit is local only at the time of writing.
+6. **Dependency advisory fix.** `npm audit` reports 2 advisories (1 high) in the
+   React Router chain; the proposed fix is a breaking major upgrade and was not
+   applied without approval.
 7. **Accessibility audit with assistive technology.** Keyboard and semantic
    checks were manual only; no screen-reader session was run.
+8. **External deployment/registry push.** Not authorised and not performed.
 
 ---
 
@@ -192,15 +252,17 @@ Observations from the review:
 
 ```bash
 # Backend
-cd backend && .venv/Scripts/python.exe -m pytest -q
+cd backend && .venv/Scripts/python.exe -m pytest tests -q
 
 # Frontend
 cd frontend && npx tsc --noEmit && npm run test -- --run && npm run build
 
-# Full stack on a free host port
-docker compose up -d --build
-# then, with the stack healthy on :8002
-cd frontend && npx playwright test --config playwright.local.ts
+# Full stack on host port 8002 (uses the local image)
+docker compose --env-file backend/.env up -d --no-build
+# health: http://127.0.0.1:8002/api/health
+
+# Deterministic E2E (port 8000, no paid calls)
+cd frontend && npx playwright test
 ```
 
 `playwright.local.ts` is a local, gitignored convenience config that points at

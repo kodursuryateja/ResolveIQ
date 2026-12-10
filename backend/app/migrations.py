@@ -24,6 +24,10 @@ _COLUMNS: dict[str, dict[str, str]] = {
         "org_id": "VARCHAR(32)",
         "vendor_id": "VARCHAR(32)",
         "title": "VARCHAR(160)",
+        "job_title_id": "VARCHAR(64)",
+        "requested_role": "VARCHAR(32)",
+        "role_status": "VARCHAR(24) DEFAULT 'approved'",
+        "verification_status": "VARCHAR(24) DEFAULT 'verified'",
         "phone": "VARCHAR(40)",
         "timezone": "VARCHAR(64)",
         "is_demo": "BOOLEAN DEFAULT FALSE",
@@ -81,8 +85,9 @@ def _backfill() -> None:
         conn.execute(
             text(
                 "INSERT INTO organizations (id, name, slug, registration_code, plan_code, status, is_demo, created_at, updated_at) "
-                "SELECT :id, :name, :slug, :code, 'enterprise-demo', 'active', TRUE, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP "
-                "WHERE NOT EXISTS (SELECT 1 FROM organizations WHERE id = :id)"
+                "SELECT CAST(:id AS TEXT), CAST(:name AS TEXT), CAST(:slug AS TEXT), CAST(:code AS TEXT), "
+                "'enterprise-demo', 'active', TRUE, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP "
+                "WHERE NOT EXISTS (SELECT 1 FROM organizations WHERE id = CAST(:id AS TEXT))"
             ),
             {
                 "id": _DEFAULT_ORG_ID,
@@ -96,6 +101,15 @@ def _backfill() -> None:
             conn.execute(
                 text("UPDATE users SET org_id = :org WHERE org_id IS NULL"),
                 {"org": _DEFAULT_ORG_ID},
+            )
+        if "requested_role" in tables:
+            # Existing accounts already hold their assigned role; do not turn them
+            # into pending requests during an upgrade.
+            conn.execute(
+                text(
+                    "UPDATE users SET requested_role = role, role_status = 'approved', "
+                    "verification_status = 'verified' WHERE requested_role IS NULL"
+                )
             )
         inv_tables = {c["name"] for c in inspect(engine).get_columns("investigations")}
         if "org_id" in inv_tables:

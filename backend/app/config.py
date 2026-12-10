@@ -48,13 +48,18 @@ class Settings(BaseSettings):
 
     # ---- LLM (Google Gemini) ----
     gemini_api_key: str = ""
-    llm_model: str = "gemini-2.5-flash"
-    llm_fallback_model: str = "gemini-2.5-flash-lite"
+    llm_model: str = "gemini-3.5-flash"
+    llm_fallback_model: str = "gemini-3.5-flash-lite"
     llm_embedding_model: str = "gemini-embedding-001"
     llm_temperature: float = 0.2
     llm_max_output_tokens: int = 4096
-    llm_timeout_seconds: float = 60.0
+    llm_timeout_seconds: float = 45.0
     llm_max_retries: int = 2
+    # Free-tier projects allow ~15 generate requests per minute.  The client
+    # spaces calls only when configured to, or after the provider returns 429.
+    llm_min_interval_seconds: float = 0.0
+    llm_rate_limit_interval_seconds: float = 4.5
+    llm_retry_max_sleep_seconds: float = 30.0
     # Hard budget per investigation: no unbounded model spending.
     llm_max_calls_per_investigation: int = 26
     llm_token_budget_per_investigation: int = 160_000

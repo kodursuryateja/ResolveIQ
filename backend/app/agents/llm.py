@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import logging
 import random
+import re
 import time
 from dataclasses import dataclass, field
 from typing import Any, TypeVar
@@ -92,6 +93,27 @@ def _is_retryable(exc: Exception) -> bool:
     return any(h in text for h in _RETRYABLE_HINTS)
 
 
+_RETRY_DELAY_RE = re.compile(
+    r"(?:retry in\s*|retrydelay['\"]?\s*[:=]\s*['\"]?)([\d.]+)\s*s", re.IGNORECASE
+)
+
+
+def _suggested_delay(exc: Exception) -> float | None:
+    """Extract the provider's suggested retry delay when it supplies one."""
+    match = _RETRY_DELAY_RE.search(str(exc))
+    if not match:
+        return None
+    try:
+        return float(match.group(1))
+    except ValueError:  # pragma: no cover - defensive
+        return None
+
+
+def _is_rate_limited(exc: Exception) -> bool:
+    text = f"{exc.__class__.__name__}: {exc}".lower()
+    return "429" in text or "resource_exhausted" in text or "quota" in text
+
+
 def _user_facing(exc: Exception) -> str:
     text = str(exc)
     lowered = text.lower()
@@ -122,6 +144,27 @@ class LLMClient:
         self.token_budget = token_budget or settings.llm_token_budget_per_investigation
         self.stats = LLMStats()
         self._client = None
+        self._last_call_at = 0.0
+        self._min_interval = max(0.0, settings.llm_min_interval_seconds)
+
+    def _pace(self) -> None:
+        """Space calls out when the project is on a low requests-per-minute tier.
+
+        The interval starts at the configured value (zero by default).  Once a
+        429 is observed it is raised for the rest of the investigation so the
+        workflow stops hammering the provider and a live run can still finish.
+        """
+        if self._min_interval <= 0:
+            return
+        wait = self._min_interval - (time.monotonic() - self._last_call_at)
+        if wait > 0:
+            time.sleep(wait)
+
+    def _note_rate_limit(self) -> None:
+        interval = max(0.0, settings.llm_rate_limit_interval_seconds)
+        if interval > self._min_interval:
+            self._min_interval = interval
+            logger.warning("rate limited; spacing Gemini calls %.1fs apart", interval)
 
     # ------------------------------------------------------------------ #
     @property
@@ -175,51 +218,89 @@ class LLMClient:
             response_schema=schema,
             temperature=settings.llm_temperature if temperature is None else temperature,
             max_output_tokens=max_output_tokens or settings.llm_max_output_tokens,
+            # Without an explicit deadline a stalled provider call can hang the
+            # worker thread indefinitely; the workflow must fail fast instead.
+            http_options=types.HttpOptions(timeout=int(settings.llm_timeout_seconds * 1000)),
         )
 
-        attempts = settings.llm_max_retries + 1
+        # A retired or saturated primary model must not silently downgrade the
+        # whole investigation to deterministic reasoning: try the configured
+        # fallback model before giving up.  The call budget is shared.
+        models = [self.model]
+        fallback = (settings.llm_fallback_model or "").strip()
+        if fallback and fallback != self.model:
+            models.append(fallback)
+
         last_exc: Exception | None = None
-        for attempt in range(1, attempts + 1):
-            started = time.perf_counter()
-            try:
-                self.stats.calls += 1
-                response = client.models.generate_content(
-                    model=self.model,
-                    contents=prompt,
-                    config=config,
-                )
-                elapsed = int((time.perf_counter() - started) * 1000)
-                self.stats.total_latency_ms += elapsed
-                self.stats.models_used.add(self.model)
-                usage = getattr(response, "usage_metadata", None)
-                if usage is not None:
-                    self.stats.prompt_tokens += int(getattr(usage, "prompt_token_count", 0) or 0)
-                    self.stats.completion_tokens += int(
-                        getattr(usage, "candidates_token_count", 0) or 0
+        last_error: str | None = None
+        for model_index, model_name in enumerate(models):
+            attempts = settings.llm_max_retries + 1
+            for attempt in range(1, attempts + 1):
+                self._pace()
+                started = time.perf_counter()
+                self._last_call_at = time.monotonic()
+                try:
+                    self.stats.calls += 1
+                    response = client.models.generate_content(
+                        model=model_name,
+                        contents=prompt,
+                        config=config,
                     )
-                return self._parse(response, schema)
-            except (LLMNotConfigured, LLMBudgetExceeded):
-                raise
-            except (ValidationError, LLMInvalidOutput) as exc:
-                last_exc = exc
-                self.stats.failures += 1
-                self.stats.last_error = str(exc)[:300]
-                logger.warning("invalid structured output (attempt %s/%s): %s", attempt, attempts, exc)
-                if attempt == attempts:
-                    raise LLMInvalidOutput(
-                        "The model repeatedly returned an invalid structured response."
-                    ) from exc
-                time.sleep(min(2 ** attempt * 0.4, 2.5))
-            except Exception as exc:  # provider/transport errors
-                last_exc = exc
-                self.stats.failures += 1
-                self.stats.last_error = _user_facing(exc)
-                logger.warning("gemini error (attempt %s/%s): %s", attempt, attempts, exc)
-                if not _is_retryable(exc) or attempt == attempts:
-                    raise LLMUnavailable(_user_facing(exc)) from exc
-                backoff = min(2 ** attempt * 0.5, 6.0) + random.uniform(0, 0.4)
-                time.sleep(backoff)
-        raise LLMUnavailable(_user_facing(last_exc or Exception("unknown model error")))
+                    elapsed = int((time.perf_counter() - started) * 1000)
+                    self.stats.total_latency_ms += elapsed
+                    self.stats.models_used.add(model_name)
+                    if model_name != self.model:
+                        logger.warning("served model call with fallback model %s", model_name)
+                    usage = getattr(response, "usage_metadata", None)
+                    if usage is not None:
+                        self.stats.prompt_tokens += int(getattr(usage, "prompt_token_count", 0) or 0)
+                        self.stats.completion_tokens += int(
+                            getattr(usage, "candidates_token_count", 0) or 0
+                        )
+                    return self._parse(response, schema)
+                except (LLMNotConfigured, LLMBudgetExceeded):
+                    raise
+                except (ValidationError, LLMInvalidOutput) as exc:
+                    last_exc = exc
+                    last_error = "The model repeatedly returned an invalid structured response."
+                    self.stats.failures += 1
+                    self.stats.last_error = str(exc)[:300]
+                    logger.warning(
+                        "invalid structured output from %s (attempt %s/%s): %s",
+                        model_name, attempt, attempts, exc,
+                    )
+                    if attempt == attempts:
+                        break
+                    time.sleep(min(2 ** attempt * 0.4, 2.5))
+                except Exception as exc:  # provider/transport errors
+                    last_exc = exc
+                    last_error = _user_facing(exc)
+                    self.stats.failures += 1
+                    self.stats.last_error = last_error
+                    logger.warning(
+                        "gemini error from %s (attempt %s/%s): %s",
+                        model_name, attempt, attempts, exc,
+                    )
+                    if _is_rate_limited(exc):
+                        self._note_rate_limit()
+                    if not _is_retryable(exc) or attempt == attempts:
+                        break
+                    # Provider "high demand" 503s can last several seconds;
+                    # bounded exponential backoff with jitter avoids a retry storm.
+                    backoff = min(2 ** attempt * 0.75, settings.llm_retry_max_sleep_seconds)
+                    suggested = _suggested_delay(exc)
+                    if suggested is not None:
+                        # Quota responses carry an accurate retry delay; honour
+                        # it (capped) instead of retrying too early and burning
+                        # the remaining attempts.
+                        backoff = max(backoff, min(suggested + 1.0, settings.llm_retry_max_sleep_seconds))
+                    time.sleep(backoff + random.uniform(0, 0.5))
+            else:  # pragma: no cover - loop always breaks or returns
+                continue
+            if model_index + 1 < len(models):
+                logger.warning("retrying structured generation with fallback model %s", models[model_index + 1])
+                continue
+        raise LLMUnavailable(last_error or _user_facing(last_exc or Exception("unknown model error")))
 
     def _parse(self, response, schema: type[T]) -> T:
         parsed = getattr(response, "parsed", None)

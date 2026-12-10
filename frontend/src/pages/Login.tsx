@@ -6,6 +6,8 @@ import {
   Building2,
   CheckCircle2,
   ChevronDown,
+  Eye,
+  EyeOff,
   KeyRound,
   ShieldCheck,
   Sparkles,
@@ -14,6 +16,7 @@ import {
 import { useAuth } from "../lib/auth";
 import { ApiError, api } from "../lib/api";
 import { Badge, Button, ErrorNotice, Input, Label, Select } from "../components/ui/primitives";
+import { JobTitleCombobox } from "../components/JobTitleCombobox";
 import { cn } from "../lib/format";
 
 interface DemoAccount {
@@ -52,7 +55,9 @@ export function LoginPage() {
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
   const [orgCode, setOrgCode] = useState("RESOLVEIQ-NORTHWIND");
-  const [title, setTitle] = useState("");
+  const [jobTitleId, setJobTitleId] = useState<string | null>(null);
+  const [customJobTitle, setCustomJobTitle] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -94,12 +99,18 @@ export function LoginPage() {
       if (mode === "signin") {
         await login(email.trim(), password);
       } else {
+        if (!jobTitleId) {
+          setError("Select the job title that best describes your responsibilities.");
+          setLoading(false);
+          return;
+        }
         await register({
           name: name.trim(),
           email: email.trim(),
           password,
           organization_code: orgCode.trim().toUpperCase(),
-          title: title.trim() || null,
+          job_title_id: jobTitleId,
+          custom_job_title: customJobTitle.trim() || null,
         });
         setNotice("Account created as a business user. An administrator can grant a specialist role.");
       }
@@ -154,6 +165,8 @@ export function LoginPage() {
                   setNotice(null);
                   setEmail("");
                   setPassword("");
+                  setJobTitleId(null);
+                  setCustomJobTitle("");
                 }}
                 className={cn(
                   "inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-[12.5px] font-medium transition-colors",
@@ -198,15 +211,28 @@ export function LoginPage() {
               <Label htmlFor="password" hint={mode === "register" ? "10+ chars, upper, lower, digit" : undefined}>
                 Password
               </Label>
-              <Input
-                id="password"
-                type="password"
-                autoComplete={mode === "signin" ? "current-password" : "new-password"}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••••"
-                required
-              />
+              <div className="relative">
+                <Input
+                  id="password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete={mode === "signin" ? "current-password" : "new-password"}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••••"
+                  className="pr-10"
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((value) => !value)}
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-slate-400 transition-colors hover:bg-ice hover:text-storm"
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  aria-pressed={showPassword}
+                  tabIndex={-1}
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
             </div>
 
             {mode === "register" ? (
@@ -233,17 +259,14 @@ export function LoginPage() {
                     />
                   )}
                 </div>
-                <div>
-                  <Label htmlFor="title" hint="Optional">
-                    Job title
-                  </Label>
-                  <Input
-                    id="title"
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value)}
-                    placeholder="Operations analyst"
-                  />
-                </div>
+                <JobTitleCombobox
+                  id="register-job-title"
+                  value={jobTitleId}
+                  onChange={setJobTitleId}
+                  customTitle={customJobTitle}
+                  onCustomTitleChange={setCustomJobTitle}
+                  hint="Required"
+                />
                 <p className="rounded-lg border border-border bg-ice px-3 py-2 text-[11px] leading-relaxed text-slate-600">
                   <ShieldCheck className="mr-1 inline h-3 w-3 text-steel-dark" />
                   Self-registration always creates a <strong>business user</strong> in the selected organisation.
