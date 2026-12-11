@@ -1,186 +1,191 @@
 # Build status
 
-**Last updated:** 2026-12-10
-**Phase:** 4 — concurrency, observability and operational maturity
-**Version:** 4.0.0
-**Gate:** Phase 4 implemented and verified; awaiting explicit approval for Phase 5
+**Release:** 5.0.0
+**Date:** 2026-12-11
+**Branch:** `main`
+**Status:** complete for the authorised scope; running and verified locally on
+host port `8002`.
 
 ---
 
 ## Summary
 
-Phase 4 turns ResolveIQ from a single-investigation demonstration into a service
-that can run several investigations at once and be operated. The Phase 3 global
-graph-execution lock is removed; a bounded in-process worker pool executes
-independent investigations concurrently, and each worker thread owns its own
-LangGraph SQLite checkpoint connection (WAL plus busy timeout). A barrier-based
-test proves two investigations are genuinely in flight at the same time.
+Phase 5 is the final integration and verification phase. It added an
+authoritative Alembic migration path, repaired a cross-investigation checkpoint
+defect found by the live audit, fixed a column-width failure that could leave an
+execution record stuck in `running`, produced a reproducible Docker build, ran a
+real backup/restore drill, completed a full live investigation with human
+approval and independent verification, captured the final screenshot set and
+wrote the documentation suite.
 
-The phase also adds tenant-scoped operational metrics, a GitHub Actions pipeline,
-backup/restore tooling, an operations guide and the React Router 7 upgrade that
-removes the high-severity advisory from the shipped bundle. Phase 1/2/3 code,
-database records, workflow behaviour and Git history are preserved; the schema was
-not reset and no volume was dropped.
-
----
+The application is healthy at <http://127.0.0.1:8002>. No public deployment was
+performed because no hosting account, domain or registry credentials were
+provided or authorised.
 
 ## Verified evidence
 
-### Automated tests
+### Automated tests (final run)
 
 | Suite | Command | Result |
 |---|---|---|
-| Backend | `backend/.venv/Scripts/python.exe -m pytest tests -q` | **67 passed** (35.66 s) |
-| Frontend unit/component | `npm run test -- --run` | **13 passed** (3 files) |
-| Type check | `npx tsc --noEmit` | **clean** |
-| Production build | `npm run build` | **passed**, code-split chunks |
-| End-to-end | `npx playwright test` | **4 passed** (22.1 s) |
+| Backend | `python -m pytest tests -q` | **70 passed**, 3 warnings, 16.38 s |
+| Frontend build | `npm run build` | TypeScript + Vite passed, 9.77 s |
+| Frontend unit | `npm run test` | **13 passed** in 3 files, 13.84 s |
+| End-to-end | `npx playwright test` (deterministic server) | **4 passed**, 21.7 s |
 
-The new Phase 4 backend tests are:
-
-- `test_each_worker_owns_its_own_checkpointer` — two threads get distinct saver and
-  connection objects.
-- `test_health_reports_worker_capacity` — health exposes version and capacity.
-- `test_metrics_are_permission_checked_and_tenant_scoped` — 401 anonymous, 403
-  customer, 200 operator, scoped totals.
-- `test_two_investigations_execute_concurrently` — both graph invocations reach a
-  `threading.Barrier`, which can only release if the worker pool is genuinely
-  parallel. This test would deadlock under the Phase 3 global lock.
-
-The four Playwright journeys still pass unchanged: five role dashboards, every
-shared view and the in-app 404, the job-title request → administrator approval
-journey, and a real investigation approved by a different administrator that ends
-as `Demo execution · unverified`.
-
-### Concurrency verification
-
-The runtime was changed in three places:
-
-1. `agents/graph.py` — checkpointers and compiled graphs are thread-local.
-2. `agents/workflow.py` — a `ThreadPoolExecutor` (size
-   `MAX_CONCURRENT_WORKFLOWS`, default 4) replaces per-request threads and the
-   global `_graph_execution_lock`.
-3. `agents/workflow.py` — the finaliser now persists the terminal status returned
-   by the graph, so a successful run cannot remain `created`.
-
-A real SQLite race was found by the new test: two fresh connections racing on
-`PRAGMA journal_mode=WAL` produced `database is locked`. WAL is now initialised
-exactly once under a lock; per-connection settings are limited to a busy timeout.
+Backend coverage includes auth/RBAC, tenancy isolation, lifecycle, RAG,
+workflow/approval, claim verification, evaluation, job titles, model
+reliability, concurrency, cancellation and the three new Phase 5 integrity
+regressions.
 
 ### Live Gemini execution
 
-Phase 3's live run remains the provider evidence and is not re-run here to avoid
-unnecessary paid/free-tier calls:
+`INC-2026-0008` (`0a01835882b8466b`), executed 2026-12-10:
 
-| Measure | Value |
+| Field | Value |
 |---|---|
-| Mode | `live` |
-| Model calls / tokens | 11 / 27,623 |
-| Final state / resolution | `completed` / `resolved_verified` |
-| Duration | 273,485 ms |
-| Degraded events | 0 |
+| Mode | `live` (zero degraded events) |
+| Status | `completed` |
+| Resolution | `resolved_verified` |
+| Incident type / severity | `api_outage` / `critical` |
+| Latency | 66,146 ms |
+| Model calls / tokens | 10 / 28,481 |
+| Tool invocations | 18 |
+| Knowledge retrievals | 7 |
+| Approval | `recheck_service_health`, risk `low`, params hash `8c2abda9870a...` |
+| Decided by | Ravi Deshmukh (`approver@resolveiq.demo`), a different user |
+| Execution | `succeeded`, `is_demo = false` |
+| Groundedness / citation validity | 0.60 / 1.00 |
 
-The deterministic path (no key) was used for the Phase 4 E2E suite, so no paid
-model calls were made during automated verification.
+The model was `gemini-3.5-flash-lite` for this run because the primary model's
+free-tier daily quota (20 requests) was exhausted. The primary
+(`gemini-3.5-flash`) was restored afterwards. The screenshot
+`docs/screenshots/phase-5/10-investigation-overview.jpeg` is this run.
+
+### Migrations
+
+| Database | Result |
+|---|---|
+| Fresh PostgreSQL 16 | `upgrade head`, 22 tables, `alembic check` clean |
+| Legacy pre-Alembic PostgreSQL | normalised, stamped `0001_baseline`, upgraded to `0003_resolution_status_width`, data preserved |
+| Production `resolveiq` | `0003_resolution_status_width`; `alembic check` clean; 9 users / 7 investigations / 10 knowledge documents intact |
+| Fresh SQLite | `upgrade head`, check clean |
+
+Revision `0002_legacy_reconcile` adds the indexes, foreign keys, nullability,
+defaults and JSON type that the old `create_all` helper could not apply to
+existing tables. Revision `0003` widens `resolution_status` to 64 characters.
 
 ### Docker and service state
 
-- `defaultproject-app-1` and `defaultproject-db-1` are **healthy** on host port
-  **8002**.
-- `GET /api/health` returns
-  `{"status":"ok","version":"4.0.0","database":"ok","llm_configured":true,"knowledge_backend":"chroma","active_workflows":0,"max_concurrent_workflows":4}`.
-- PostgreSQL 16; existing data and the Phase 3 migration remain intact.
-- Other projects (`devmind-*`, `changeguard-ai-*`) were left running on their own
-  ports.
+| Check | Result |
+|---|---|
+| Reproducible build | `docker buildx build --progress=plain --load -t resolveiq:local .` exit 0 |
+| Image | 945 MB, non-root uid 10001, Python 3.13 slim + built SPA |
+| Container | `defaultproject-app-1`, healthy, `0.0.0.0:8002->8000/tcp` |
+| Health | `{"status":"ok","version":"5.0.0",...}` |
+| Readiness | database ok, knowledge index ok, LLM configured, 7 tools |
+| SPA | `GET /` returns 200 |
+| Login | `admin@resolveiq.demo` succeeds inside the built image |
 
----
+### Backup and restore drill
+
+Backup `20261210T052911Z` (PostgreSQL dump 3,120,041 bytes + application data
+archive 1,694,191 bytes + manifest) was restored into an isolated database
+`resolveiq_restore_drill`. A throwaway container booted against it on port 8004:
+health ok, login ok, all 7 investigations readable, `INC-2026-0006` detail
+intact. The drill container was removed; production was untouched.
+
+### Visual evidence
+
+25 screenshots in `docs/screenshots/phase-5/`, captured by
+`frontend/scripts/capture-phase5.mjs` from the running 5.0.0 application.
+Historical Phase 2 and Phase 3 screenshots are preserved in their phase folders.
+Phase 1 and Phase 4 have explanatory READMEs instead of fabricated images.
 
 ## Component status
 
-| Area | State | Notes |
+| Component | Status | Notes |
 |---|---|---|
-| Authentication / RBAC | Complete | Unchanged from Phase 3; all tests still pass. |
-| Job titles & role requests | Complete | Unchanged; catalogue remains server-owned. |
-| Multi-tenancy | Complete | Metrics use the same tenant-scoped access helper as other endpoints. |
-| LangGraph workflow | Complete | Concurrency-safe; per-thread checkpointers; terminal status persisted. |
-| Workflow concurrency | Complete | Bounded in-process pool, default 4; barrier test proves parallelism. |
-| Observability | Complete | `/api/metrics` plus health/readiness capacity fields. |
-| CI | Complete (definition) | Backend, frontend and deterministic E2E jobs; pushed with the repo. |
-| Backup / restore | Complete (tooling) | Scripts and manifest; not executed here because Bash is unavailable on this host. |
-| Dependency security | Improved | React Router 7.18.7; remaining advisories are dev-only. |
-| Gemini integration | Complete, live | Unchanged from Phase 3; deterministic E2E avoids paid calls. |
-| Docker / Compose | Complete (local image path) | Healthy stack on 8002; build limitation below. |
-| Documentation | Complete | README, operations guide, status, traceability, verification, changelog. |
-
----
+| FastAPI API (72 endpoints) | Complete | Version 5.0.0 |
+| LangGraph workflow | Complete | Unique per-investigation checkpoints; resume/interrupt |
+| Gemini integration | Complete | Primary + fallback; labelled degradation |
+| Human approval | Complete | Risk matrix, separation of duties, hash, idempotency |
+| Verification / hallucination checks | Complete | Claim and citation verification |
+| Knowledge retrieval | Complete | Chroma + SQLite fallback |
+| Multi-tenant RBAC | Complete | 5 roles, server-side scoping |
+| Evaluation lab | Complete | 6-case dataset, persisted metrics, null when undefined |
+| Audit and notifications | Complete | CSV export, in-app inbox |
+| Alembic migrations | Complete | `0001` -> `0002` -> `0003` |
+| Backup/restore | Complete | Shell + PowerShell; drill executed |
+| Docker image | Complete | Reproducible BuildKit build |
+| CI workflow | Defined | Backend, frontend, E2E jobs; execution recorded after push |
+| Public deployment | Not authorised | No hosting credentials; local stack is the deliverable |
 
 ## Notable fixes in this phase
 
-- **Global serialisation removed:** independent investigations no longer queue
-  behind one lock.
-- **Checkpoint race:** WAL is initialised once; concurrent savers use per-thread
-  connections with a busy timeout.
-- **Status persistence:** terminal statuses returned by the graph are written by
-  the finaliser.
-- **Shipped advisory:** `react-router-dom` moved to 7.18.7 and the SPA still
-  type-checks, tests and builds.
-- **Worker teardown:** the pool is shut down on application shutdown after the
-  bounded drain window.
-
----
+1. Shared LangGraph checkpoint (`thread_id = inv-None`) leaked state between
+   investigations. Creation now uses a unique id; startup repairs existing rows;
+   non-terminal affected rows are failed and their pending approvals invalidated.
+2. `resolution_status VARCHAR(32)` truncated a 37-character label after the
+   tool ran. Widened to 64 and failure persistence hardened.
+3. The finaliser now reads the persisted execution record rather than possibly
+   stale graph state.
+4. Cancellation uses a conditional database update, so a late worker cannot
+   overwrite a terminal status.
+5. The stale `v3.0` UI label was replaced and the API version advanced to 5.0.0.
 
 ## Honest gaps and risks
 
-1. **Standard Docker image build was unstable in this environment.** BuildKit
-   failed with `frontend grpc server closed unexpectedly`; the classic builder
-   stalled at `npm ci`. The running image was produced by committing the verified
-   Phase 4 runtime and production `frontend/dist` onto the last known-good local
-   image. The committed multi-stage `Dockerfile` is unchanged; rebuild it on a
-   machine with stable BuildKit/network access before release.
-2. **Concurrency is in-process only.** Multiple replicas need a shared
-   checkpointer (PostgreSQL) and an external queue/worker.
-3. **Remaining `npm audit` advisories** are in the Vitest/Vite development
-   toolchain (not shipped); the proposed fix is a breaking Vitest major upgrade.
-4. **Backup scripts were not executed** because this host has no usable Bash.
-   They are syntax-reviewed only; run the documented drill on a Linux/Git Bash
-   host.
-5. **Free-tier Gemini pacing** makes live investigations slow; a paid key removes
-   the pacing need.
-6. **Chroma is embedded**; no separate vector service.
-7. **No payments, email/SMS or live GitHub writes.** Deliberate.
-8. **No external deployment or registry push** was performed.
-9. **Migration helper, not Alembic.** Idempotent and data-preserving, but a
-   mature deployment should move to versioned migrations.
-
----
+- **Full live evaluation across all workflow cases** was not run to exhaustion:
+  each case consumes live quota and the free tier allows 20 primary-model
+  requests per day. The deterministic/unit case layer runs completely (6/6), and
+  one full live investigation was verified end to end.
+- **Dev-tool dependency advisories:** `npm audit --omit=dev` reports 0; the
+  full audit reports 6 (2 critical, 1 high, 3 moderate) in Vitest/Vite/esbuild/
+  tinypool. They affect the local dev/test toolchain, not the shipped bundle.
+  The fix is a Vitest 5 major upgrade.
+- **Public deployment** is blocked by authorisation and credentials, not by the
+  application.
+- **Phase 1 screenshots** do not exist in Git history; none were fabricated.
+- **Single application worker** with an in-process pool; horizontal scaling
+  would need a shared queue and checkpointer.
+- The demo password and seeded accounts must be changed/disabled before any
+  shared deployment.
 
 ## Phase gate
 
-Phase 4 is complete locally: tests green, production build green, Docker stack
-healthy on 8002, concurrency proven, metrics verified, E2E passing, and
-documentation updated. Per the working agreement, Phase 5 does not start until the
-user reviews this phase and explicitly authorises it.
-
----
+Authorised Phase 5 scope: **met**. The app is running, verified, documented,
+screenshotted, backed up, restorable and reproducible. External/public
+deployment is **deferred pending explicit authorisation and credentials**.
 
 ## How to reproduce this status
 
-```bash
+```powershell
 # Backend
-cd backend && .venv/Scripts/python.exe -m pytest tests -q
+cd backend
+.\.venv\Scripts\python.exe -m pytest tests -q
 
 # Frontend
-cd frontend && npx tsc --noEmit && npm run test -- --run && npm run build
+cd ..\frontend
+npm run build
+npm run test
 
-# Docker stack on host port 8002 (uses the local image)
-docker compose --env-file backend/.env up -d --no-build
-# health:    http://127.0.0.1:8002/api/health
-# readiness: http://127.0.0.1:8002/api/ready
-# metrics:   http://127.0.0.1:8002/api/metrics (operator token)
+# Deterministic E2E (starts nothing if PLAYWRIGHT_BASE_URL points at a server)
+$env:PLAYWRIGHT_BASE_URL = "http://127.0.0.1:8010"
+npx playwright test
 
-# E2E (deterministic; no paid calls)
-cd frontend && npx playwright test
+# Running stack
+docker ps --filter name=defaultproject
+curl http://127.0.0.1:8002/api/health
+curl http://127.0.0.1:8002/api/ready
+
+# Migrations
+docker exec defaultproject-app-1 python -m alembic -c /app/backend/alembic.ini current
+docker exec defaultproject-app-1 python -m alembic -c /app/backend/alembic.ini check
+
+# Backup / restore drill
+.\scripts\backup.ps1
+.\scripts\restore.ps1 -Stamp <stamp> -Database resolveiq_restore_drill -Recreate -Force
 ```
 
-The committed `playwright.config.ts` targets port 8000 for CI. A local, gitignored
-`playwright.local.ts` targets 8002 for manual runs.
+Detailed evidence: [FINAL_VERIFICATION.md](docs/FINAL_VERIFICATION.md).

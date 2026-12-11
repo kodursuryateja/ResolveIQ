@@ -19,6 +19,33 @@ recommendation as an executed or verified fix unless the backend can prove it.
 
 ---
 
+## Release 5.0.0 — verified end to end
+
+The final phase was a live, adversarial audit of the whole product, not a demo
+run. It found and fixed two real defects (a shared LangGraph checkpoint that
+leaked state between investigations, and a resolution-status column too narrow
+for a 37-character label), added an authoritative Alembic migration path, and
+completed a full live investigation.
+
+| Evidence | Result |
+|---|---|
+| **Live investigation** | `INC-2026-0008`: mode `live`, `completed`, `resolved_verified`, critical API outage, 10 model calls, 28,481 tokens, 0 degraded events |
+| **Human approval** | Separate approver, low-risk probe, parameter hash matched, execution independently verified |
+| **Backend tests** | **70 passed** |
+| **Frontend** | TypeScript + Vite build passed; **13 Vitest tests passed** |
+| **Browser journeys** | **4 Playwright tests passed** |
+| **Migrations** | `0001` → `0002` → `0003`; fresh, legacy and production databases clean; 22 tables |
+| **Docker** | Reproducible BuildKit build exit 0; image booted healthy and promoted |
+| **Backup/restore** | Dump + data archive restored into an isolated database and served by a throwaway container |
+| **UI evidence** | 25 screenshots in [`docs/screenshots/phase-5/`](docs/screenshots/phase-5/) |
+
+Full evidence: [`docs/FINAL_VERIFICATION.md`](docs/FINAL_VERIFICATION.md) and
+[`BUILD_STATUS.md`](BUILD_STATUS.md). The current stack runs at
+<http://127.0.0.1:8002>.
+
+---
+
+
 ## What makes it genuine
 
 | Guarantee | How it is enforced |
@@ -168,7 +195,8 @@ an explicit click.
 
 ```bash
 cp .env.example .env                   # set SECRET_KEY and (optionally) GEMINI_API_KEY
-docker compose up -d --build
+docker buildx build --progress=plain --load -t resolveiq:local .
+docker compose up -d --no-build
 open http://localhost:8002
 ```
 
@@ -180,11 +208,15 @@ Compose runs two services:
 The host port defaults to **8002** (`APP_PORT`) because port 8000 is used by
 another project on this machine; change `APP_PORT` to suit your environment.
 State is kept in named volumes (`resolveiq-data`, `resolveiq-db`). The container
-runs as a non-root user and exposes a `/api/health` healthcheck.
+runs as a non-root user (uid 10001) and exposes a `/api/health` healthcheck.
 
-> The multi-stage build could not complete on this host (BuildKit/network
-> instability). The currently running local image was produced from the verified
-> runtime; see `BUILD_STATUS.md` for the honest limitation.
+The reproducible multi-stage build is verified on this host with BuildKit
+(exit 0, 945 MB). Alembic runs automatically on startup; to inspect it:
+
+```bash
+docker exec defaultproject-app-1 python -m alembic -c /app/backend/alembic.ini current
+docker exec defaultproject-app-1 python -m alembic -c /app/backend/alembic.ini check
+```
 
 To use SQLite instead, omit Compose and run the app directly; the schema is
 portable because the models avoid SQLite-only types.
@@ -268,19 +300,22 @@ non-sensitive runtime values.
 ## Testing
 
 ```bash
-# Backend — 67 tests (auth, RBAC, tenancy, lifecycle, RAG, workflow,
+# Backend — 70 tests (auth, RBAC, tenancy, lifecycle, RAG, workflow,
 # approval, verification, evaluation, job titles, model reliability,
-# concurrent execution and metrics)
+# concurrent execution, metrics and Phase 5 integrity regressions)
 cd backend
 python -m pytest tests -q
 
-# Frontend unit/component — 13 tests
+# Frontend unit/component — 13 tests, then a production build
 cd frontend
 npm test
+npm run build
 
 # End-to-end — 4 Playwright journeys against the real API
-npm run build
-# start the backend on :8000 (it serves frontend/dist)
+# Option A: let Playwright boot its deterministic server on :8000
+npx playwright test
+# Option B: point it at an already-running server
+$env:PLAYWRIGHT_BASE_URL = "http://127.0.0.1:8010"
 npx playwright test
 ```
 
@@ -310,14 +345,33 @@ stores every run. Metrics are computed from actual persisted output:
 
 ---
 
+## Screenshots
+
+| Sign in | Administrator dashboard |
+|---|---|
+| ![Minimal sign-in](docs/screenshots/phase-5/01-login.jpeg) | ![Admin dashboard](docs/screenshots/phase-5/03-dashboard-admin.jpeg) |
+
+| Live investigation, completed and verified | Approval and execution record |
+|---|---|
+| ![Live investigation](docs/screenshots/phase-5/10-investigation-overview.jpeg) | ![Approval centre](docs/screenshots/phase-5/14-approval-centre.jpeg) |
+
+The full set is in [`docs/screenshots/phase-5/`](docs/screenshots/phase-5/)
+(25 screens). Historical phases are preserved in `phase-2/` and `phase-3/`;
+`phase-1/` and `phase-4/` contain an honest note because no screenshots were
+captured or recoverable for those phases.
+
+---
+
 ## Project layout
 
 ```
 backend/        FastAPI app, auth/tenancy, LangGraph agents, tools, RAG, evaluation, tests
+backend/alembic Alembic environment and revisions 0001-0003
 frontend/       React SPA, five role dashboards + shared pages, Vitest + Playwright
-scripts/        Backup and restore tooling
+scripts/        Backup and restore tooling (shell and PowerShell)
 .github/        CI workflow (backend, frontend, deterministic E2E)
-docs/           Architecture, operations, verification notes, screenshots
+docs/           Architecture, workflow, approval, API, security, deployment, operations,
+                user guide, development timeline, final verification, screenshots
 Dockerfile      Multi-stage SPA + API image
 docker-compose.yml
 BUILD_STATUS.md
@@ -330,6 +384,13 @@ CHANGELOG.md
 
 ## Known limitations (stated honestly)
 
+- A **full live evaluation sweep** across every workflow case was not run to
+  exhaustion: the free tier allows 20 primary-model requests per day and each
+  case runs a complete investigation. The deterministic/unit layer runs 6/6, and
+  one full live investigation was verified end to end.
+- **Public deployment was not performed.** No hosting account, domain or
+  registry credentials were provided or authorised. The Compose stack is
+  reproducible on any Docker host.
 - The GitHub integration uses a **labelled demo adapter** by default. A real REST
   client exists behind `GITHUB_TOKEN` + `GITHUB_REPO`, but live mode was not
   enabled for this environment.

@@ -122,7 +122,7 @@ class Investigation(Base, TimestampMixin):
     error: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
     mode: Mapped[str] = mapped_column(String(24), default="live")  # live | deterministic
-    resolution_status: Mapped[str] = mapped_column(String(32), default="unresolved")
+    resolution_status: Mapped[str] = mapped_column(String(64), default="unresolved")
     replans: Mapped[int] = mapped_column(Integer, default=0)
     steps: Mapped[int] = mapped_column(Integer, default=0)
     llm_calls: Mapped[int] = mapped_column(Integer, default=0)

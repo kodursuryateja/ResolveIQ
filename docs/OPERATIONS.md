@@ -200,5 +200,55 @@ npm audit
    spaces calls after a 429.
 5. **No payments, email/SMS or live GitHub writes.** Deliberate, pending explicit
    product/provider decisions.
-6. **Backup scripts require a shell** (Git Bash/WSL/Linux). They are documented
-   but were not executed against production data in this environment.
+6. **Shell scripts are POSIX-only.** Windows operators use
+   `scripts/backup.ps1` / `restore.ps1`, which execute the same dump/archive
+   contract.
+
+---
+
+## 7. Phase 5 release operations
+
+### Migration check before and after an upgrade
+
+```bash
+docker exec defaultproject-app-1 python -m alembic -c /app/backend/alembic.ini current
+docker exec defaultproject-app-1 python -m alembic -c /app/backend/alembic.ini check
+```
+
+A managed database must report "No new upgrade operations detected". A legacy
+database is normalised and stamped automatically on startup; see
+[`DEPLOYMENT.md`](DEPLOYMENT.md).
+
+### Backup/restore drill (2026-12-10)
+
+- Backup `20261210T052911Z`: 3,120,041-byte PostgreSQL dump, 1,694,191-byte
+  application archive, manifest with UTC stamp and git commit.
+- Restored into `resolveiq_restore_drill`; a throwaway app container on port 8004
+  booted against it, logged in and listed all 7 investigations.
+- Production was not modified. The drill container and database were removed.
+
+### Reproducible image build
+
+```bash
+docker buildx build --progress=plain --load -t resolveiq:local .
+```
+
+Verified exit 0 (945 MB, uid 10001). The image was started separately and passed
+health, readiness, SPA and login checks before promotion. Two consecutive builds
+succeeded.
+
+### Release 5.0.0 health
+
+```json
+{"status":"ok","version":"5.0.0","database":"ok","llm_configured":true,
+ "knowledge_backend":"chroma","active_workflows":0,"max_concurrent_workflows":4}
+```
+
+### Known operational risks
+
+- Free-tier model quota can end a live run; the timeline records a `degraded`
+  event and the mode changes to deterministic. Monitor `/api/metrics` and the
+  timeline rather than assuming uninterrupted model access.
+- A single application worker means a restart interrupts in-flight graphs; the
+  checkpointer and resume endpoint recover them.
+- The demo password and seeded users must be disabled before shared use.

@@ -230,3 +230,22 @@ fabricated score.
 - Chroma embedded mode: no shared vector service.
 - GitHub demo adapter: labelled, with a real client available behind credentials.
 - Deterministic fallback: labelled, intended for offline evaluation and CI.
+
+## 13. Phase 5 schema and integrity
+
+- **Alembic is authoritative.** `0001_baseline` builds a fresh schema (22 tables);
+  `0002_legacy_reconcile` closes the drift left by the pre-Alembic
+  `create_all` helper (indexes, foreign keys, nullability, defaults and the
+  `allowed_roles` JSON type); `0003_resolution_status_width` widens the outcome
+  label to 64 characters.
+- Startup detects a legacy database, normalises it, stamps `0001_baseline` and
+  upgrades to head. The legacy idempotent helper remains as a bridge for objects
+  not covered by an early revision.
+- **Checkpoint ownership** is one thread per investigation. A startup repair
+  rewrites legacy `inv-None` rows; non-terminal rows whose state cannot be
+  trusted are failed and their pending approvals invalidated.
+- **Execution records are the source of truth.** The finaliser reads the
+  persisted `ExecutionRecord`, not graph state, so a failed run cannot borrow a
+  stale verification.
+- Diagrams: [`architecture/system-architecture.svg`](architecture/system-architecture.svg)
+  and [`architecture/investigation-sequence.svg`](architecture/investigation-sequence.svg).

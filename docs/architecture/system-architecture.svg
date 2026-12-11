@@ -1,0 +1,130 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="820" viewBox="0 0 1200 820" role="img" aria-labelledby="title desc">
+  <title id="title">ResolveIQ system architecture</title>
+  <desc id="desc">Browser SPA to FastAPI, LangGraph agents, tool registry, Gemini and persistence.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto">
+      <path d="M0,0 L0,6 L9,3 z" fill="#64748b"/>
+    </marker>
+    <style>
+      .box { fill: #ffffff; stroke: #cbd5e1; stroke-width: 1.5; rx: 10; }
+      .band { fill: #f1f5f9; stroke: #e2e8f0; stroke-width: 1; rx: 14; }
+      .title { font: 700 17px Inter, Segoe UI, Arial, sans-serif; fill: #1b2a3a; }
+      .label { font: 600 13px Inter, Segoe UI, Arial, sans-serif; fill: #1b2a3a; }
+      .small { font: 12px Inter, Segoe UI, Arial, sans-serif; fill: #475569; }
+      .tiny { font: 11px Inter, Segoe UI, Arial, sans-serif; fill: #64748b; }
+      .line { stroke: #64748b; stroke-width: 1.4; fill: none; marker-end: url(#arrow); }
+      .dash { stroke: #94a3b8; stroke-width: 1.2; stroke-dasharray: 5 4; fill: none; marker-end: url(#arrow); }
+    </style>
+  </defs>
+
+  <rect width="1200" height="820" fill="#f8fafc"/>
+  <text x="40" y="44" class="title" font-size="22">ResolveIQ - runtime architecture (release 5.0.0)</text>
+  <text x="40" y="68" class="small">One container serves the compiled SPA and the API on port 8002; PostgreSQL and the Chroma index hold durable state.</text>
+
+  <!-- Browser -->
+  <rect x="40" y="100" width="300" height="170" class="band"/>
+  <text x="60" y="128" class="label">Browser</text>
+  <rect x="60" y="142" width="260" height="108" class="box"/>
+  <text x="76" y="168" class="label">React 18 + TypeScript SPA</text>
+  <text x="76" y="190" class="small">Vite build, Tailwind, Framer Motion, Recharts</text>
+  <text x="76" y="210" class="small">Bearer token in Authorization header</text>
+  <text x="76" y="230" class="small">SSE event stream; no token in URLs</text>
+
+  <!-- API -->
+  <rect x="400" y="100" width="330" height="420" class="band"/>
+  <text x="420" y="128" class="label">FastAPI application</text>
+  <rect x="420" y="142" width="290" height="72" class="box"/>
+  <text x="436" y="166" class="label">Edge concerns</text>
+  <text x="436" y="186" class="small">Auth · RBAC · tenancy · rate limit</text>
+  <text x="436" y="204" class="small">Request IDs · redaction · security headers</text>
+
+  <rect x="420" y="228" width="290" height="124" class="box"/>
+  <text x="436" y="252" class="label">Routers (72 endpoints)</text>
+  <text x="436" y="272" class="small">investigations · approvals · knowledge</text>
+  <text x="436" y="290" class="small">evaluations · audit · admin · auth</text>
+  <text x="436" y="308" class="small">notifications · billing · settings</text>
+  <text x="436" y="326" class="small">health · ready · metrics · docs</text>
+
+  <rect x="420" y="366" width="290" height="72" class="box"/>
+  <text x="436" y="390" class="label">Service layer</text>
+  <text x="436" y="410" class="small">Access control · lifecycle · scoring</text>
+  <text x="436" y="428" class="small">Audit · notifications · job titles</text>
+
+  <rect x="420" y="452" width="290" height="52" class="box"/>
+  <text x="436" y="476" class="label">Bounded workflow pool</text>
+  <text x="436" y="494" class="small">MAX_CONCURRENT_WORKFLOWS = 4 (default)</text>
+
+  <!-- Agent runtime -->
+  <rect x="790" y="100" width="370" height="420" class="band"/>
+  <text x="810" y="128" class="label">LangGraph agent runtime</text>
+  <rect x="810" y="142" width="330" height="150" class="box"/>
+  <text x="826" y="166" class="label">State machine (resumable)</text>
+  <text x="826" y="188" class="small">interpret → plan → retrieve → diagnose</text>
+  <text x="826" y="208" class="small">→ analyse → resolve → approval gate</text>
+  <text x="826" y="228" class="small">→ execute → verify → report</text>
+  <text x="826" y="250" class="small">Per-investigation checkpoint thread</text>
+  <text x="826" y="270" class="small">Max 40 steps, 2 replans, 26 model calls</text>
+
+  <rect x="810" y="306" width="330" height="88" class="box"/>
+  <text x="826" y="330" class="label">Human approval gate</text>
+  <text x="826" y="350" class="small">Risk matrix · separation of duties</text>
+  <text x="826" y="368" class="small">Parameter hash · idempotency key</text>
+  <text x="826" y="386" class="small">Reject / request changes never executes</text>
+
+  <rect x="810" y="408" width="330" height="96" class="box"/>
+  <text x="826" y="432" class="label">Tool registry (7 tools)</text>
+  <text x="826" y="452" class="small">check_service_health (SSRF-guarded HTTP)</text>
+  <text x="826" y="470" class="small">enterprise_knowledge_search (RAG)</text>
+  <text x="826" y="488" class="small">GitHub reads + github_create_issue</text>
+
+  <!-- External -->
+  <rect x="790" y="560" width="370" height="120" class="band"/>
+  <text x="810" y="588" class="label">External services</text>
+  <rect x="810" y="602" width="330" height="60" class="box"/>
+  <text x="826" y="626" class="small">Google Gemini generateContent + embeddings</text>
+  <text x="826" y="646" class="small">Allowlisted HTTP probes · GitHub API (optional)</text>
+
+  <!-- Persistence -->
+  <rect x="400" y="560" width="330" height="180" class="band"/>
+  <text x="420" y="588" class="label">Persistence</text>
+  <rect x="420" y="602" width="290" height="118" class="box"/>
+  <text x="436" y="626" class="small">PostgreSQL 16 (production)</text>
+  <text x="436" y="646" class="small">SQLite (tests / local)</text>
+  <text x="436" y="666" class="small">Alembic revisions 0001 → 0002 → 0003</text>
+  <text x="436" y="686" class="small">Workflow events · approvals · executions</text>
+  <text x="436" y="706" class="small">Audit log · evaluation runs · knowledge</text>
+
+  <!-- Chroma -->
+  <rect x="40" y="300" width="300" height="150" class="band"/>
+  <text x="60" y="328" class="label">Knowledge retrieval</text>
+  <rect x="60" y="342" width="260" height="88" class="box"/>
+  <text x="76" y="366" class="small">ChromaDB index in the app volume</text>
+  <text x="76" y="386" class="small">Gemini embeddings (3072 dims)</text>
+  <text x="76" y="406" class="small">SQLite index fallback if Chroma fails</text>
+
+  <!-- Evaluation -->
+  <rect x="40" y="480" width="300" height="120" class="band"/>
+  <text x="60" y="508" class="label">Evaluation</text>
+  <rect x="60" y="522" width="260" height="60" class="box"/>
+  <text x="76" y="546" class="small">6-case dataset · deterministic checks</text>
+  <text x="76" y="566" class="small">Persisted runs · null when undefined</text>
+
+  <!-- connections -->
+  <line x1="340" y1="185" x2="418" y2="185" class="line"/>
+  <text x="348" y="176" class="tiny">HTTPS / SSE</text>
+  <line x1="400" y1="478" x2="418" y2="478" class="line"/>
+  <line x1="710" y1="478" x2="808" y2="478" class="line"/>
+  <text x="716" y="468" class="tiny">dispatch</text>
+  <line x1="790" y1="236" x2="712" y2="270" class="dash"/>
+  <text x="716" y="228" class="tiny">state</text>
+  <line x1="795" y1="456" x2="712" y2="410" class="dash"/>
+  <text x="722" y="446" class="tiny">events</text>
+  <line x1="975" y1="520" x2="975" y2="558" class="line"/>
+  <line x1="790" y1="626" x2="712" y2="660" class="dash"/>
+  <text x="700" y="626" class="tiny">evidence</text>
+  <line x1="340" y1="386" x2="418" y2="392" class="dash"/>
+  <text x="346" y="378" class="tiny">5 chunks</text>
+  <line x1="340" y1="552" x2="418" y2="552" class="dash"/>
+
+  <text x="40" y="788" class="tiny">Security boundary: all authorisation and tenant scoping is enforced by the API; the SPA only renders what the API returns.</text>
+</svg>

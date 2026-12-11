@@ -45,6 +45,8 @@ class Settings(BaseSettings):
     # ---- database ----
     database_url: str = f"sqlite:///{(DATA_DIR / 'resolveiq.db').as_posix()}"
     sql_echo: bool = False
+    # Alembic runs on startup: creates a fresh schema or upgrades an existing one.
+    run_migrations_on_startup: bool = True
 
     # ---- LLM (Google Gemini) ----
     gemini_api_key: str = ""

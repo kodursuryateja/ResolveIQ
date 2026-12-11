@@ -16,6 +16,7 @@ import threading
 import time
 
 from .conftest import wait_for
+from app.routers.system import VERSION
 
 TERMINAL = {"completed", "partially_completed", "failed", "rejected", "cancelled"}
 
@@ -43,7 +44,7 @@ def test_health_reports_worker_capacity(client):
     health = client.get("/api/health")
     assert health.status_code == 200
     body = health.json()
-    assert body["version"] == "4.0.0"
+    assert body["version"] == VERSION
     assert body["max_concurrent_workflows"] >= 1
     assert body["active_workflows"] >= 0
 
@@ -58,7 +59,7 @@ def test_metrics_are_permission_checked_and_tenant_scoped(client, tokens):
     response = client.get("/api/metrics", headers=tokens["admin"])
     assert response.status_code == 200, response.text
     body = response.json()
-    assert body["version"] == "4.0.0"
+    assert body["version"] == VERSION
     assert {"active", "peak_since_start", "capacity"} <= set(body["workflows"])
     assert body["workflows"]["capacity"] >= 1
     assert body["investigations"]["total"] >= 0

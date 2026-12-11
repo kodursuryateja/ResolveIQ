@@ -25,7 +25,7 @@ from sqlalchemy.exc import IntegrityError
 from ..config import settings
 from ..db import session_scope
 from ..models import Approval, ExecutionRecord, Investigation, ToolInvocation, User
-from ..services.events import emit, set_status
+from ..services.events import emit, persist_status, set_status
 from ..services.redact import redact
 from ..services.verification import build_evidence_index, revise_claims, verify_claims
 from ..tools import ToolContext, registry
@@ -258,8 +258,8 @@ def agent_node(name: str, agent: str):
                         emit(db, inv_id, type="budget", title="Workflow step budget exhausted",
                              detail=f"Stopped after {settings.max_workflow_steps} steps to prevent an unbounded loop.",
                              agent=agent, level="error")
-                        inv.status = "failed"
                         inv.error = {"message": "Workflow step budget exhausted", "stage": name}
+                        persist_status(db, inv, "failed")
                         db.commit()
                         return {"status": "failed", "errors": state.get("errors", []) + [
                             {"stage": name, "message": "Workflow step budget exhausted"}]}
@@ -290,7 +290,7 @@ def agent_node(name: str, agent: str):
                              detail=message, agent=agent, level="error", data={"node": name})
                         inv.error = {"message": message, "stage": name,
                                      "at": datetime.now(timezone.utc).isoformat()}
-                        inv.status = "failed"
+                        persist_status(db, inv, "failed")
                         db.commit()
                 return {
                     "status": "failed",
@@ -355,7 +355,7 @@ def interpret_node(state: AgentState) -> dict:
 
         needs_clarification = bool(payload.get("requires_clarification")) and not state.get("clarification")
         if needs_clarification:
-            inv.status = "needs_clarification"
+            persist_status(db, inv, "needs_clarification")
             db.commit()
             emit(
                 db, inv_id, type="clarification_required",
@@ -914,7 +914,7 @@ def propose_action_node(state: AgentState) -> dict:
                         Approval.investigation_id == inv_id, Approval.action_key == action_key
                     )
                 )
-        inv.status = "awaiting_approval"
+        persist_status(db, inv, "awaiting_approval")
         db.commit()
         payload = _approval_payload(db, approval)
         emit(db, inv_id, type="approval_requested",
@@ -1016,7 +1016,7 @@ def execute_node(state: AgentState) -> dict:
                 "status": "executing",
             }
 
-        inv.status = "executing"
+        persist_status(db, inv, "executing")
         db.commit()
         emit(db, inv_id, type="execution_start",
              title=f"Executing approved action via {approval.tool_name}",
@@ -1046,76 +1046,113 @@ def execute_node(state: AgentState) -> dict:
                 "status": "executing",
             }
 
-        ctx = rt.tool_context(db)
-        result = registry.execute(
-            approval.tool_name,
-            approval.params,
-            ctx,
-            phase="execution",
-            max_attempts=1,  # never blindly retry a write
-        )
+        try:
+            ctx = rt.tool_context(db)
+            result = registry.execute(
+                approval.tool_name,
+                approval.params,
+                ctx,
+                phase="execution",
+                max_attempts=1,  # never blindly retry a write
+            )
 
-        verified = False
-        verification_detail = ""
-        if result.ok:
-            out = result.output
-            if approval.tool_name == "github_create_issue":
-                verified = bool(out.get("verified")) and not out.get("is_demo")
-                verification_detail = out.get("message", "")
-                final_status = "succeeded" if verified else ("demo_only" if out.get("is_demo") else "unknown")
+            verified = False
+            verification_detail = ""
+            if result.ok:
+                out = result.output
+                if approval.tool_name == "github_create_issue":
+                    verified = bool(out.get("verified")) and not out.get("is_demo")
+                    verification_detail = out.get("message", "")
+                    final_status = "succeeded" if verified else ("demo_only" if out.get("is_demo") else "unknown")
+                else:
+                    verified = bool(out.get("ok"))
+                    verification_detail = f"Probe status={out.get('status_code')} ok={out.get('ok')}"
+                    final_status = "succeeded" if verified else "failed"
             else:
-                verified = bool(out.get("ok"))
-                verification_detail = f"Probe status={out.get('status_code')} ok={out.get('ok')}"
-                final_status = "succeeded" if verified else "failed"
-        else:
-            final_status = "failed"
-            verification_detail = result.error or "Tool execution failed"
+                final_status = "failed"
+                verification_detail = result.error or "Tool execution failed"
 
-        record.status = final_status
-        record.response = redact(result.output)
-        record.is_demo = result.is_demo
-        record.latency_ms = result.latency_ms
-        record.error = result.error
-        record.verification = {
-            "verified": verified,
-            "method": (
-                "read-back of the created issue" if approval.tool_name == "github_create_issue"
-                else "independent interpretation of the probe result"
-            ),
-            "detail": verification_detail,
-            "verified_at": datetime.now(timezone.utc).isoformat(),
-        }
-        approval.status = "executed" if final_status == "succeeded" else final_status
-        inv.resolution_status = (
-            "mitigated_pending_business_verification" if verified else "unresolved"
-        )
-        db.commit()
+            record.status = final_status
+            record.response = redact(result.output)
+            record.is_demo = result.is_demo
+            record.latency_ms = result.latency_ms
+            record.error = result.error
+            record.verification = {
+                "verified": verified,
+                "method": (
+                    "read-back of the created issue" if approval.tool_name == "github_create_issue"
+                    else "independent interpretation of the probe result"
+                ),
+                "detail": verification_detail,
+                "verified_at": datetime.now(timezone.utc).isoformat(),
+            }
+            approval.status = "executed" if final_status == "succeeded" else final_status
+            inv.resolution_status = (
+                "mitigated_pending_business_verification" if verified else "unresolved"
+            )
+            db.commit()
 
-        emit(db, inv_id,
-             type="execution_result",
-             title=(
-                 f"Execution {final_status}"
-                 + (" · outcome verified" if verified else " · not verified")
-             ),
-             agent="Execution Agent",
-             level="info" if verified else "error",
-             detail=verification_detail,
-             data={"execution_id": record.id, "status": final_status,
-                   "verified": verified, "is_demo": result.is_demo,
-                   "latency_ms": result.latency_ms})
+            emit(db, inv_id,
+                 type="execution_result",
+                 title=(
+                     f"Execution {final_status}"
+                     + (" · outcome verified" if verified else " · not verified")
+                 ),
+                 agent="Execution Agent",
+                 level="info" if verified else "error",
+                 detail=verification_detail,
+                 data={"execution_id": record.id, "status": final_status,
+                       "verified": verified, "is_demo": result.is_demo,
+                       "latency_ms": result.latency_ms})
 
-        return {
-            "execution": {
-                "status": final_status,
-                "execution_id": record.id,
-                "tool_name": approval.tool_name,
-                "response": redact(result.output),
-                "verification": record.verification,
-                "is_demo": result.is_demo,
-                "deduplicated": False,
-            },
-            "status": "executing",
-        }
+            return {
+                "execution": {
+                    "status": final_status,
+                    "execution_id": record.id,
+                    "tool_name": approval.tool_name,
+                    "response": redact(result.output),
+                    "verification": record.verification,
+                    "is_demo": result.is_demo,
+                    "deduplicated": False,
+                },
+                "status": "executing",
+            }
+        except Exception as exc:  # noqa: BLE001
+            # A failure after the action started must never leave the record in
+            # "running"; the anomaly has to be visible to responders.
+            logger.exception("execution failed for %s", inv_id)
+            db.rollback()
+            verification = {
+                "verified": False,
+                "method": "execution",
+                "detail": f"Execution failed before verification: {str(exc)[:400]}",
+                "verified_at": datetime.now(timezone.utc).isoformat(),
+            }
+            record = db.get(ExecutionRecord, record.id)
+            if record is not None:
+                record.status = "failed"
+                record.error = str(exc)[:600]
+                record.verification = verification
+                db.commit()
+            emit(db, inv_id, type="execution_result", title="Execution failed",
+                 detail=str(exc)[:600], agent="Execution Agent", level="error",
+                 data={"execution_id": record.id if record else None,
+                       "status": "failed", "verified": False})
+            return {
+                "execution": {
+                    "status": "failed",
+                    "execution_id": record.id if record else None,
+                    "tool_name": approval.tool_name,
+                    "response": {},
+                    "verification": verification,
+                    "is_demo": False,
+                    "error": str(exc)[:600],
+                },
+                "status": "failed",
+                "errors": state.get("errors", []) + [
+                    {"stage": "execute", "message": str(exc)[:300]}
+                ],
+            }
 
 
 # --------------------------------------------------------------------------- #
@@ -1138,6 +1175,25 @@ def report_node(state: AgentState) -> dict:
         if decision.get("decision") == "reject":
             execution = {"status": "not_executed", "reason": "Rejected by approver",
                          "note": decision.get("note")}
+        else:
+            # The persisted record is authoritative. Graph state can be stale if
+            # a previous run on the same thread failed before reporting back.
+            record_row = db.scalar(
+                select(ExecutionRecord)
+                .where(ExecutionRecord.investigation_id == inv_id)
+                .order_by(ExecutionRecord.created_at.desc())
+            )
+            if record_row is not None:
+                execution = {
+                    "status": record_row.status,
+                    "execution_id": record_row.id,
+                    "tool_name": record_row.tool_name,
+                    "response": record_row.response,
+                    "verification": record_row.verification or {},
+                    "is_demo": record_row.is_demo,
+                    "latency_ms": record_row.latency_ms,
+                    "error": record_row.error,
+                }
 
         narrative, mode = _call_llm(
             rt, db, inv, system=BASE_RULES,
@@ -1282,6 +1338,7 @@ def report_node(state: AgentState) -> dict:
                     "status": exec_status,
                     "is_demo": (execution or {}).get("is_demo"),
                     "response": (execution or {}).get("response"),
+                    "error": (execution or {}).get("error"),
                 }] if execution else []
             ),
             "execution_verification": (execution or {}).get("verification", {"verified": False, "detail": "No action executed"}),
@@ -1307,7 +1364,7 @@ def report_node(state: AgentState) -> dict:
         inv.report = report
         inv.evaluation = report["metrics"]
         inv.resolution_status = resolution_status
-        inv.status = final_status
+        persist_status(db, inv, final_status)
         inv.latency_ms = total_latency
         inv.completed_at = datetime.now(timezone.utc)
         db.commit()

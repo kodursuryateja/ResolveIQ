@@ -150,7 +150,6 @@ def create_investigation(
         knowledge=[],
         tool_evidence=[],
     )
-    inv.thread_id = f"inv-{inv.id}"
     db.add(inv)
     db.commit()
     db.refresh(inv)

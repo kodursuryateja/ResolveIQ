@@ -1,12 +1,23 @@
 # Application verification
 
-**Verified:** 2026-12-10
-**Build:** ResolveIQ 4.0.0 — Phase 4 (concurrency, observability, operations)
+**Verified:** 2026-12-11
+**Build:** ResolveIQ 5.0.0 — Phase 5 (final integration and production verification)
 **Reviewer:** implementation agent, against the running application
 
 This file records what was actually executed, on which build, and what was
 observed. Where something could not be verified it is listed under
 "Not verified" instead of being implied.
+
+> **Phase 5 supersedes the Phase 4 counts below.** The final release added the
+> Alembic migration path, fixed two live defects (shared checkpoint threads and
+> a truncated resolution-status column), completed a full live investigation,
+> produced a reproducible Docker build, executed a backup/restore drill and
+> captured the final screenshots. The authoritative Phase 5 evidence is in
+> [docs/FINAL_VERIFICATION.md](docs/FINAL_VERIFICATION.md). Headline results:
+> backend **70 passed**, frontend **13 passed** plus a clean build, Playwright
+> **4 passed**, live `INC-2026-0008` `completed` / `resolved_verified` with zero
+> degraded events, and `alembic check` clean on fresh, legacy and production
+> databases.
 
 ---
 
@@ -15,7 +26,7 @@ observed. Where something could not be verified it is listed under
 | Item | Value |
 |---|---|
 | Host | Windows, PowerShell |
-| Backend | FastAPI on Python 3.13, app version `4.0.0` |
+| Backend | FastAPI on Python 3.13, app version `5.0.0` |
 | Frontend | React 18 + TypeScript + Vite, production build |
 | Database | PostgreSQL 16 (Docker Compose); SQLite for unit/E2E fixtures |
 | Container | `resolveiq:local`, non-root uid 10001, host port **8002** → container 8000 |
@@ -31,11 +42,11 @@ were not touched. ResolveIQ was exercised through `http://127.0.0.1:8002`.
 
 | Suite | Command | Result |
 |---|---|---|
-| Backend | `backend/.venv/Scripts/python.exe -m pytest tests -q` | **67 passed** (35.66 s) |
+| Backend | `backend/.venv/Scripts/python.exe -m pytest tests -q` | **70 passed** (16.38 s, Phase 5) |
 | Frontend unit/component | `npm run test -- --run` | **13 passed** (3 files) |
-| Type check | `npx tsc --noEmit` | **clean** |
-| Production build | `npm run build` | **passed** |
-| End-to-end | `npx playwright test` | **4 passed** (22.1 s, deterministic test instance) |
+| Type check | `npx tsc --noEmit` | **clean** (via `npm run build`) |
+| Production build | `npm run build` | **passed** (9.77 s) |
+| End-to-end | `npx playwright test` | **4 passed** (21.7 s, deterministic test instance) |
 
 ### What the backend suite covers
 
@@ -211,7 +222,7 @@ Observations from the review:
 
 - The stack (`defaultproject-app-1` + `defaultproject-db-1`) is **healthy** on
   host port **8002**; `/api/health` returns
-  `{"status":"ok","version":"4.0.0","database":"ok","llm_configured":true,"knowledge_backend":"chroma","active_workflows":0,"max_concurrent_workflows":4}`.
+  `{"status":"ok","version":"5.0.0","database":"ok","llm_configured":true,"knowledge_backend":"chroma","active_workflows":0,"max_concurrent_workflows":4}`.
 - Container environment uses `LLM_MODEL=gemini-3.5-flash` and
   `LLM_FALLBACK_MODEL=gemini-3.5-flash-lite`; the API key is injected from the
   ignored `backend/.env` through Compose's `--env-file` and is never printed.
@@ -227,27 +238,25 @@ Observations from the review:
 - The worker pool reports `max_concurrent_workflows=4`; `/api/metrics` is
   reachable with an operator token and returns tenant-scoped counts.
 
-### Image-build limitation
+### Reproducible image build (Phase 5)
 
-The standard multi-stage build could not complete in this environment: BuildKit
-reported `failed to solve: frontend grpc server closed unexpectedly`, and the
-classic builder stalled at `npm ci` (network/build-resource pressure). The
-committed `Dockerfile` is unchanged and still describes the full build. To keep
-the application running and verifiable, the Phase 3 backend code and the
-production `frontend/dist` were copied into the last known-good local image and
-the resulting container was committed as `resolveiq:local`. This is recorded as
-a limitation, not as a successful reproducible image build. The E2E suite was run
-against a deterministic local instance so it makes no paid model calls; the
-container was verified separately through health, environment, migration and
-database checks.
+The Phase 4 build limitation was resolved. `docker buildx build
+--progress=plain --load -t resolveiq:local .` completed with exit code 0. The
+resulting 945 MB image runs as uid 10001, was started independently on port 8005,
+and passed health, readiness, SPA (`GET /` 200) and login checks. It also
+reported `resolution_status` length 64 and imported the repair module. The image
+was then promoted to the running stack on port 8002. Two consecutive clean
+builds succeeded (the `buildcheck` image and the final 5.0.0 image).
 
 ---
 
 ## 7. Not verified (stated honestly)
 
-1. **Reproducible Docker build on this host.** See the image-build limitation
-   above. The Dockerfile is correct by review, but a clean rebuild should be run
-   where BuildKit and the package network are stable.
+1. **Full live evaluation sweep.** The deterministic/unit case layer ran
+   completely (6/6). A full workflow evaluation over all cases was not run to
+   exhaustion because the free tier allows 20 primary-model requests per day and
+   each case runs a full investigation. One complete live investigation was
+   verified instead.
 2. **Real GitHub write.** The adapter is a labelled demo; no external repository
    was modified.
 3. **Email/SMS notifications.** Intentionally in-app only.
@@ -259,11 +268,12 @@ database checks.
 6. **Development-toolchain advisories.** The shipped React Router advisory is
    fixed (7.18.7). Remaining `npm audit` findings are in Vitest/Vite/esbuild; the
    suggested remediation is a breaking Vitest major upgrade and was not applied.
-7. **Backup/restore execution.** `scripts/backup.sh` and `scripts/restore.sh` are
-   reviewed and documented, but this Windows host has no usable Bash, so the
-   drill was not executed here.
-8. **Live Gemini re-run.** Phase 4 used the deterministic path for tests; the
-   provider evidence is the Phase 3 live run, not a new Phase 4 call.
+   Production dependencies report 0 vulnerabilities.
+7. **Backup/restore.** Executed on this Windows host with the PowerShell scripts:
+   backup `20261210T052911Z` restored into `resolveiq_restore_drill` and served
+   by a throwaway container on port 8004 (login and 7 investigations verified).
+8. **Live Gemini re-run.** Completed in Phase 5 (`INC-2026-0008`, mode `live`,
+   zero degraded events). The primary model was restored after the run.
 9. **Accessibility audit with assistive technology.** Keyboard and semantic
    checks were manual only; no screen-reader session was run.
 10. **External deployment/registry push.** Not authorised and not performed.

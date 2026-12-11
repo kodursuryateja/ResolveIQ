@@ -8,11 +8,14 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
+import logging
 
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from .config import settings
+
+logger = logging.getLogger("resolveiq.db")
 
 _connect_args = {"check_same_thread": False} if settings.database_url.startswith("sqlite") else {}
 
@@ -68,5 +71,23 @@ def init_db() -> None:
     from . import models  # noqa: F401  (register mappers)
 
     from .migrations import migrate
+    from .schema_migrations import upgrade_schema
 
+    try:
+        result = upgrade_schema()
+        logger.info("schema: %s", result)
+    except Exception:  # pragma: no cover - defensive, never block startup
+        logger.exception("Alembic upgrade failed; falling back to the legacy helper")
+        migrate()
+        return
+
+    # Backfill and create any table a legacy helper knows about but the
+    # revision history does not (idempotent, cheap, and safe to run always).
     migrate()
+
+    from .repair import repair_shared_checkpoint_threads
+
+    try:
+        repair_shared_checkpoint_threads()
+    except Exception:  # pragma: no cover - never block startup on a repair
+        logger.exception("startup repair failed")

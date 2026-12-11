@@ -6,6 +6,64 @@ semantic versioning for application releases.
 
 ---
 
+## [5.0.0] – 2026-12-11 – Phase 5: final integration and production verification
+
+### Added
+
+- Alembic migration history: `0001_baseline`, `0002_legacy_reconcile` and
+  `0003_resolution_status_width`, applied automatically on startup with legacy
+  database stamping.
+- `backend/app/repair.py`, an idempotent startup repair for investigations that
+  shared a LangGraph checkpoint thread.
+- `scripts/backup.ps1` and `scripts/restore.ps1` for Windows hosts, mirroring the
+  shell scripts.
+- `backend/tests/test_phase5_integrity.py` (3 regression tests).
+- `frontend/scripts/capture-phase5.mjs` and 25 Phase 5 screenshots.
+- Architecture diagrams, phase screenshot folders and the documentation suite
+  (`WORKFLOW`, `HUMAN_APPROVAL`, `API_REFERENCE`, `SECURITY`, `DEPLOYMENT`,
+  `USER_GUIDE`, `DEVELOPMENT_TIMELINE`, `FINAL_VERIFICATION`).
+- Playwright configuration now skips its bundled web server when
+  `PLAYWRIGHT_BASE_URL` is set, so the suite can target an existing stack.
+
+### Changed
+
+- API and UI version advanced to 5.0.0; the stale `v3.0` shell label replaced.
+- Checkpoint thread ids are generated uniquely at insert and never rewritten
+  from an unflushed primary key.
+- The execution node persists failures defensively and the finaliser reads the
+  persisted `ExecutionRecord` as the source of truth.
+- Docker image rebuilt reproducibly with BuildKit and promoted to the running
+  stack.
+
+### Fixed
+
+- Cross-investigation state leakage caused by `thread_id = inv-None`.
+- `resolution_status` truncation (`VARCHAR(32)` vs a 37-character label) that
+  left an execution record `running` after the tool had already executed.
+- Stale execution state borrowed by a report after a failed run.
+- Cancellation race between a late worker and a terminal status (conditional
+  `persist_status` update).
+- Legacy schema drift: missing indexes, foreign keys, nullability/defaults and
+  the `allowed_roles` JSON type.
+
+### Security
+
+- Startup repair fails non-terminal investigations whose checkpoint state was
+  shared and invalidates their pending approvals instead of executing them.
+- Full audit confirms production dependencies have 0 known vulnerabilities;
+  remaining advisories are confined to the dev/test toolchain and documented.
+
+### Verified
+
+- Backend 70 passed; frontend build + 13 Vitest tests; 4 Playwright journeys.
+- Live `INC-2026-0008`: `completed` / `resolved_verified`, zero degraded events,
+  human approval by a different user, real external probe.
+- Fresh, legacy and production migrations clean; backup restored into an
+  isolated database and served successfully.
+- Reproducible Docker build exit 0; health, readiness, SPA and login verified.
+
+---
+
 ## [4.0.0] – 2026-12-10 – Phase 4: concurrency, observability and operations
 
 ### Added

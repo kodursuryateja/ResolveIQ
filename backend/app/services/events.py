@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 from datetime import datetime, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from ..models import Investigation, WorkflowEvent
@@ -75,11 +75,15 @@ def set_status(
     detail: str | None = None,
     level: str = "info",
     commit: bool = True,
-) -> None:
-    if investigation.status == "cancelled" and status != "cancelled":
-        # Cancellation is terminal: an in-flight node must not overwrite it.
-        return
-    investigation.status = status
+) -> bool:
+    """Persist a status unless an operator cancelled the request meanwhile.
+
+    The update is conditional at the database level, so a cancellation committed
+    by another session can never be overwritten by an in-flight graph node. The
+    check-then-write version this replaces lost that race under load.
+    """
+    if not persist_status(db, investigation, status):
+        return False
     emit(
         db,
         investigation.id,
@@ -90,3 +94,24 @@ def set_status(
         data={"status": status},
         commit=commit,
     )
+    return True
+
+
+def persist_status(db: Session, investigation: Investigation, status: str) -> bool:
+    """Write ``status`` with a cancellation guard, without emitting an event."""
+    now = datetime.now(timezone.utc)
+    stmt = (
+        update(Investigation)
+        .where(Investigation.id == investigation.id)
+        .values(status=status, updated_at=now)
+    )
+    if status != "cancelled":
+        stmt = stmt.where(Investigation.status != "cancelled")
+    result = db.execute(stmt)
+    if not result.rowcount:
+        # Another session cancelled the request; reflect that truthfully.
+        db.refresh(investigation)
+        return False
+    investigation.status = status
+    investigation.updated_at = now
+    return True

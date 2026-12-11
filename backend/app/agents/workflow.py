@@ -18,7 +18,7 @@ from langgraph.types import Command
 from ..config import settings
 from ..db import session_scope
 from ..models import Investigation
-from ..services.events import emit
+from ..services.events import emit, persist_status
 from ..services.access import record_transition, sync_workflow_lifecycle
 from .graph import get_graph
 
@@ -144,13 +144,13 @@ def _finalize(investigation_id: str, status: str, message: str, level: str = "in
         inv = db.get(Investigation, investigation_id)
         if inv is None:
             return
-        if inv.status == "cancelled" and status != "cancelled":
-            # A cancelled request must never be resurrected by an in-flight run.
-            return
         if status in {"failed", "cancelled", "completed", "partially_completed", "rejected"}:
-            inv.status = status
+            if not persist_status(db, inv, status):
+                # An operator cancelled the request while this run was finishing.
+                return
         elif status == "awaiting_clarification":
-            inv.status = "awaiting_clarification"
+            if not persist_status(db, inv, "awaiting_clarification"):
+                return
         if status in {"failed", "cancelled", "rejected"} and not inv.completed_at:
             inv.completed_at = datetime.now(timezone.utc)
         sync_workflow_lifecycle(inv, status, db)
@@ -232,7 +232,7 @@ def start_investigation(investigation_id: str) -> None:
         emit(db, inv.id, type="workflow_start", title="Investigation queued",
              detail="A stateful agent graph will now interpret, plan, retrieve, diagnose and verify.",
              agent="runtime")
-        inv.status = "created"
+        persist_status(db, inv, "created")
         if inv.lifecycle_status == "submitted":
             record_transition(
                 db, inv, to_status="triaged", actor=None,
@@ -260,7 +260,9 @@ def resume_after_approval(investigation_id: str, decision: dict) -> None:
             raise RuntimeError("Investigation not found")
         if inv.status not in {"awaiting_approval", "approved"}:
             raise RuntimeError(f"Investigation is not awaiting approval (status={inv.status})")
-        inv.status = "approved" if decision.get("decision") == "approve" else "created"
+        target = "approved" if decision.get("decision") == "approve" else "created"
+        if not persist_status(db, inv, target):
+            raise RuntimeError("Investigation was cancelled before the decision could be applied")
         if decision.get("decision") == "approve" and inv.lifecycle_status != "in_progress":
             record_transition(
                 db, inv, to_status="in_progress", actor=None,
@@ -288,7 +290,8 @@ def resume_after_clarification(investigation_id: str, clarification: str) -> Non
         if inv.status not in {"awaiting_clarification", "needs_clarification"}:
             raise RuntimeError(f"Investigation is not awaiting clarification (status={inv.status})")
         config = _config(inv)
-        inv.status = "created"
+        if not persist_status(db, inv, "created"):
+            raise RuntimeError("Investigation was cancelled before the clarification could be applied")
         db.commit()
         emit(db, inv.id, type="clarification_received",
              title="Clarification received — resuming investigation",

@@ -1,0 +1,150 @@
+# Development timeline
+
+ResolveIQ was built in five phases. Each phase was committed to `main` only after
+its tests and a live verification pass. This record is deliberately factual: it
+includes the defects found during verification and what was changed.
+
+---
+
+## Phase 1 - agentic vertical slice (2026-12-09, v1.0.0)
+
+**Commit:** `e772212` (`feat(phase-1): ResolveIQ agentic incident investigation
+platform`), followed by `58dbbf7` documenting the commit.
+
+Delivered:
+
+- FastAPI + SQLAlchemy backend and the first React shell.
+- LangGraph investigation graph: interpret, plan, retrieve, diagnose, analyse,
+  resolve, approval interrupt, execute, verify, report.
+- Gemini integration with a labelled deterministic fallback.
+- Enterprise knowledge retrieval, allowlisted HTTP tools and GitHub demo tools.
+- Claim-level verification and the first evaluation dataset.
+- Structured report, workflow events and approval records.
+
+Verification: backend test suite, a live provider call, and a manual walkthrough
+from request to report.
+
+No Phase 1 screenshots survive in Git; see
+`docs/screenshots/phase-1/README.md`.
+
+## Phase 2 - multi-tenant enterprise platform (2026-12-09, v2.0.0)
+
+**Commit:** `6f20bbf` (`feat(phase2): multi-tenant roles, dashboards and
+lifecycle`), merged through `dea7bfa`.
+
+Delivered:
+
+- Five roles (customer, admin, responder, approver, vendor) with server-side
+  RBAC and organisation scoping.
+- Role-specific dashboards and navigation.
+- Persisted service-request lifecycle, assignment, conversation and audit.
+- Full-screen minimal login, registration, Storm Gray / Pale Sky design system.
+- Notifications, billing demonstration, admin console, profile and sessions.
+
+Verification: isolation tests (cross-tenant reads return 404), Playwright role
+journeys, visual review. Screenshots: `docs/screenshots/phase-2/`.
+
+## Phase 3 - job titles, role assignment and hardening (2026-12-10, v3.0.0)
+
+**Commit:** `098776e` (`Phase 3: job titles, secure role assignment, and
+production hardening`).
+
+Delivered:
+
+- Searchable, grouped job-title catalogue.
+- Job titles are not roles: registration records a *requested* role.
+- Administrator approval of role requests, with session revocation.
+- Additional security headers, rate limiting and redaction.
+- Knowledge management and evaluation lab refinement.
+
+Verification: `test_job_titles_and_roles.py` (7 tests) plus Playwright journeys.
+Screenshots: `docs/screenshots/phase-3/`.
+
+## Phase 4 - concurrency, observability and operations (2026-12-10, v4.0.0)
+
+**Commit:** `741ddc4` (`Phase 4: concurrent execution, observability, and
+operations`).
+
+Delivered:
+
+- Bounded in-process workflow pool (`MAX_CONCURRENT_WORKFLOWS`, default 4).
+- Per-thread SQLite checkpointers with WAL and busy timeout.
+- Per-investigation locks, cancellation, resume and SSE replay.
+- Metrics, health/readiness separation, structured logs and request ids.
+- Operations guide, backup/restore shell scripts and incident procedures.
+- Fixed a cancellation check-then-write race with a conditional status update.
+
+Verification: `test_phase4_operations.py`, a 6/6 cancellation stress loop, and
+the full suite (67 tests at that time).
+
+## Phase 5 - final integration and production verification (2026-12-11, v5.0.0)
+
+**Commit:** the Phase 5 commit on `main` (see `git log`).
+
+### Added
+
+- **Alembic** as the authoritative migration path (`0001_baseline`,
+  `0002_legacy_reconcile`, `0003_resolution_status_width`) with automatic
+  upgrade/stamp on startup.
+- `backend/app/repair.py`: idempotent startup repair for shared checkpoint
+  threads.
+- `scripts/backup.ps1` and `scripts/restore.ps1` (Windows equivalents of the
+  shell scripts), plus a real restore drill.
+- `backend/tests/test_phase5_integrity.py`: three regression tests for the
+  defects below.
+- `frontend/scripts/capture-phase5.mjs`: reproducible screenshot capture.
+- Architecture SVGs, Phase 5 screenshot set and the documentation suite.
+
+### Fixed during final verification
+
+1. **Shared LangGraph checkpoint (`inv-None`).** The thread id was built from
+   `inv.id` before the database generated it, so every investigation shared one
+   checkpoint. This leaked graph state between unrelated requests. Creation now
+   uses a unique `inv-<time_ns>` at insert and the id is never rewritten;
+   existing rows are repaired at startup. Non-terminal affected rows are failed
+   with an explanation and pending approvals invalidated rather than executed
+   against untrusted state. Seven production rows were repaired.
+2. **`resolution_status` truncation.** The executor writes
+   `mitigated_pending_business_verification` (37 chars) into a `VARCHAR(32)`.
+   PostgreSQL raised `StringDataRightTruncation` *after* the tool ran, leaving
+   the execution record `running`. The column is now 64 chars (revision `0003`)
+   and the execution node persists failures defensively.
+3. **Stale execution state in the report.** The finaliser now reads the
+   persisted `ExecutionRecord` as the source of truth instead of graph state.
+4. **Stale UI version label.** `v3.0` in the shell was replaced with `v5.0`; the
+   API version is `5.0.0`.
+
+### Verified
+
+- Backend: **70 passed**.
+- Frontend: TypeScript/Vite build passed, **13 Vitest tests passed**.
+- E2E: **4 Playwright journeys passed** against a deterministic server.
+- Live: `INC-2026-0008`, mode `live`, `completed` / `resolved_verified`,
+  10 model calls, 28,481 tokens, real probe, human approval by a different user,
+  zero degraded events.
+- Migrations: fresh, legacy and production databases clean; 22 tables.
+- Docker: reproducible build exit 0; health/ready/SPA/login verified.
+- Backup: dump + app archive restored into an isolated database and served by a
+  throwaway container.
+
+See [FINAL_VERIFICATION.md](FINAL_VERIFICATION.md) for the evidence table.
+
+---
+
+## Cross-phase decisions
+
+| Decision | Rationale |
+|---|---|
+| Keep the deterministic reasoner | The app must remain demonstrable without a paid/live key, and every fallback artefact is labelled |
+| Demo GitHub adapter | Avoids unauthorised external writes while still exercising the approval and verification path |
+| Alembic plus legacy bridge | Existing databases had real data; a hard reset was not acceptable |
+| Single application image | Simplifies deployment and keeps the SPA and API on one origin |
+| No public deployment | Not authorised; no hosting credentials were provided |
+
+## Known gaps carried forward
+
+- Full live evaluation across all workflow cases is quota-bound on the free
+  tier; the unit/deterministic layer runs completely, and one full live
+  investigation was verified end to end.
+- Dev-tool dependency advisories require a Vitest/Vite major upgrade.
+- Horizontal scaling needs a shared queue and a non-SQLite checkpointer.

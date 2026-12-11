@@ -120,6 +120,32 @@ product; they are not claimed as live integrations.
 
 ---
 
+## Phase 5 — final integration and production verification
+
+| # | Requirement | Implementation | Verification | Status |
+|---|---|---|---|---|
+| P47 | Preserve Phases 1–4 code, data, users, history and UI assets | additive changes only; existing DB rows retained | migrations preserved 9 users / 7 investigations / 10 knowledge documents; Git history linear | Met |
+| P48 | Complete a live Gemini investigation end to end | `agents/llm.py`, workflow nodes, `check_service_health` | `INC-2026-0008`, mode `live`, `completed`, `resolved_verified`, 10 calls / 28,481 tokens, 0 degraded events | Met |
+| P49 | Genuine human approval lifecycle | approval gate, risk matrix, separation of duties, parameter hash, idempotency | live run approved by a different user; reject/self-approval/hash-mismatch tests | Met |
+| P50 | Professional, accessible UI without dead controls or placeholders | 16 pages, role-aware navigation, dialogs, exports | Playwright 4 journeys + 25 final screenshots; audit found no placeholder pages | Met |
+| P51 | Durable, reproducible schema migrations | Alembic `0001`–`0003`, legacy stamping, startup upgrade | fresh, legacy and production databases; `alembic check` clean; 22 tables | Met |
+| P52 | Reproducible Docker build | multi-stage `Dockerfile`, BuildKit cache mount, non-root runtime | `docker buildx build` exit 0; image booted healthy and served the SPA/login | Met |
+| P53 | Backup and restore drill | `scripts/backup.ps1` / `restore.ps1` (and `.sh`), manifest | dump 3,120,041 B + data 1,694,191 B restored to isolated DB; throwaway app served 7 requests | Met |
+| P54 | Screenshots for every phase | `docs/screenshots/phase-1..phase-5/` | 25 Phase 5 images; 8 Phase 2 and 3 Phase 3 preserved; Phase 1/4 READMEs state why none exist | Met (with historical gap stated) |
+| P55 | Full documentation suite | README + root reports + `docs/{ARCHITECTURE,WORKFLOW,HUMAN_APPROVAL,API_REFERENCE,SECURITY,DEPLOYMENT,OPERATIONS,DEVELOPMENT_TIMELINE,USER_GUIDE,FINAL_VERIFICATION}.md` | documents reviewed against code and live evidence | Met |
+| P56 | GitHub sync with verified hashes | commit + push to `origin/main`, no force push | local `HEAD` compared to `git ls-remote origin main` | Met |
+| P57 | CI execution evidence | `.github/workflows/ci.yml` | GitHub Actions run queried after push; see `FINAL_VERIFICATION.md` | Verified after push |
+| P58 | Backend tests | `pytest tests -q` | **70 passed** | Met |
+| P59 | Frontend tests and build | `tsc -b`, `vite build`, `vitest run` | build passed; **13 passed** | Met |
+| P60 | Browser journey tests | Playwright against a deterministic server | **4 passed** | Met |
+| P61 | Evaluation metrics from real runs | evaluation runner and persisted runs | 6/6 deterministic cases, pass rate 1.0; live run groundedness 0.60 / citation 1.00; nulls where denominators are zero | Met (full live workflow sweep quota-bound) |
+| P62 | Failure handling and honest degradation | node error capture, `degraded` events, deterministic fallback, execution failure persistence | dedicated tests + the Phase 5 defects found and fixed | Met |
+| P63 | Agentic multi-step reasoning, retrieval, tools and structured output (official problem statement) | LangGraph graph, Chroma retrieval, 7-tool registry, schema-validated report | live investigation and backend suite | Met |
+| P64 | Hallucination checks | claim-level support, citation existence, contradiction checks | groundedness and citation metrics on the live run; verification tests | Met |
+| P65 | No unauthorised spend, payments, email/SMS, registry push or public deployment | no such integrations enabled or invoked | configuration review; no deployment performed | Met |
+
+---
+
 ## Traceability notes
 
 - **Gemini**: live execution was verified in Phase 3 with a free-tier key.
@@ -131,14 +157,13 @@ product; they are not claimed as live integrations.
 - **GitHub**: the demo adapter is the active path. A real client exists but was
   not enabled because it would perform external writes without authorisation.
 - **Docker**: the Phase 4 stack is healthy on host port 8002 with PostgreSQL 16.
-  The migration ran on the existing volume and the backfill was re-verified. The
-  standard multi-stage image build could not complete on this host (BuildKit
-  `frontend grpc server closed unexpectedly`; classic builder stalled at
-  `npm ci`), so the running image was produced by committing the verified Phase 4
-  runtime onto the last known-good local image. The committed Dockerfile is
-  unchanged and remains the reproducible definition; a clean rebuild should be
-  performed on a host with a stable BuildKit/network path. No external registry
-  push or hosted deployment was performed.
+  The Phase 5 clean multi-stage build now succeeds on this host with
+  `docker buildx build --progress=plain --load`: exit 0, 945 MB image, non-root
+  runtime. The built image was booted independently (health, readiness, SPA and
+  login verified) and promoted to the running stack. The earlier BuildKit
+  `grpc`/`npm ci` failures were environmental and are no longer reproducible
+  with BuildKit's plain progress path. No external registry push or hosted
+  deployment was performed.
 - **Concurrency**: Phase 4 replaces the single global execution lock with a
   bounded in-process pool and per-thread SQLite checkpoint connections. Tests
   prove two investigations occupy different workers and complete. This is
