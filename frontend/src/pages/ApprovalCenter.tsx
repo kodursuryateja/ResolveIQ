@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import {
-  AlertTriangle,
   ArrowRight,
   CheckCircle2,
   Clock3,
@@ -27,13 +26,13 @@ import {
   Skeleton,
   Textarea,
 } from "../components/ui/primitives";
-import { KeyValue, SeverityBadge } from "../components/domain";
+import { KeyValue } from "../components/domain";
 import { useAuth } from "../lib/auth";
 import { api, ApiError } from "../lib/api";
-import { cn, formatDate, relativeTime, titleCase } from "../lib/format";
+import { cn, formatDate, formatDateTime, titleCase } from "../lib/format";
 import type { Approval } from "../lib/types";
 
-type StatusFilter = "pending" | "approved" | "rejected" | "changes_requested" | "all";
+type View = "pending" | "history";
 
 const RISK_TONE: Record<string, "critical" | "warning" | "sky" | "neutral"> = {
   critical: "critical",
@@ -43,9 +42,26 @@ const RISK_TONE: Record<string, "critical" | "warning" | "sky" | "neutral"> = {
   none: "neutral",
 };
 
+function statusTone(status: string): "warning" | "success" | "critical" | "neutral" | "sky" {
+  if (status === "pending") return "warning";
+  if (status === "approved") return "success";
+  if (status === "rejected") return "critical";
+  if (status === "changes_requested") return "sky";
+  return "neutral";
+}
+
+function priorityTone(priority: string | null): "critical" | "warning" | "sky" | "neutral" {
+  if (!priority) return "neutral";
+  const value = priority.toLowerCase();
+  if (value === "critical" || value === "urgent" || value === "p1") return "critical";
+  if (value === "high" || value === "p2") return "warning";
+  if (value === "medium" || value === "p3") return "sky";
+  return "neutral";
+}
+
 export function ApprovalCenterPage() {
   const { has } = useAuth();
-  const [filter, setFilter] = useState<StatusFilter>("pending");
+  const [view, setView] = useState<View>("pending");
   const [items, setItems] = useState<Approval[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -54,22 +70,25 @@ export function ApprovalCenterPage() {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [dialogError, setDialogError] = useState<string | null>(null);
+  const detailRef = useRef<HTMLDivElement | null>(null);
 
   const load = useCallback(async () => {
     setError(null);
     try {
-      const rows = await api<Approval[]>(`/approvals?status=${filter}&limit=100`);
-      setItems(rows);
+      const status = view === "pending" ? "pending" : "all";
+      const rows = await api<Approval[]>(`/approvals?status=${status}&limit=100`);
+      const visible = view === "history" ? rows.filter((row) => row.status !== "pending") : rows;
+      setItems(visible);
       setSelectedId((current) => {
-        if (current && rows.some((r) => r.id === current)) return current;
-        return rows[0]?.id ?? null;
+        if (current && visible.some((r) => r.id === current)) return current;
+        return visible[0]?.id ?? null;
       });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Unable to load approvals");
     } finally {
       setLoading(false);
     }
-  }, [filter]);
+  }, [view]);
 
   useEffect(() => {
     setLoading(true);
@@ -77,7 +96,11 @@ export function ApprovalCenterPage() {
   }, [load]);
 
   const selected = useMemo(() => items.find((item) => item.id === selectedId) ?? null, [items, selectedId]);
-  const pendingCount = items.filter((item) => item.status === "pending").length;
+
+  const openDetails = (id: string) => {
+    setSelectedId(id);
+    window.setTimeout(() => detailRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 40);
+  };
 
   const decide = async (decision: "approve" | "reject" | "request_changes") => {
     if (!selected) return;
@@ -103,12 +126,18 @@ export function ApprovalCenterPage() {
     }
   };
 
+  const startDecision = (decision: "approve" | "reject" | "request_changes") => {
+    setNote("");
+    setDialogError(null);
+    setDialog(decision);
+  };
+
   return (
     <div className="mx-auto max-w-[1400px]">
       <PageHeader
-        eyebrow="Approval center"
-        title="Human-in-the-loop decisions"
-        description="Every sensitive action is risk classified and blocked until an authorised role approves the exact parameter set. Approval authority is enforced on the server, not in the UI."
+        eyebrow="Approval Center"
+        title="Approval Center"
+        description="Review and manage pending action requests."
         actions={
           <Button variant="outline" size="sm" onClick={() => void load()} loading={loading}>
             <RefreshCw className="h-4 w-4" /> Refresh
@@ -120,20 +149,25 @@ export function ApprovalCenterPage() {
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <div className="flex rounded-lg border border-border bg-white p-0.5">
-          {(["pending", "approved", "rejected", "changes_requested", "all"] as StatusFilter[]).map((value) => (
+          {(["pending", "history"] as View[]).map((value) => (
             <button
               key={value}
-              onClick={() => setFilter(value)}
+              onClick={() => setView(value)}
               className={cn(
-                "rounded-md px-3 py-1.5 text-[12px] font-medium capitalize transition-colors",
-                filter === value ? "bg-storm text-white" : "text-slate-500 hover:bg-ice hover:text-storm",
+                "rounded-md px-3 py-1.5 text-[12px] font-medium transition-colors",
+                view === value ? "bg-storm text-white" : "text-slate-500 hover:bg-ice hover:text-storm",
               )}
-              aria-pressed={filter === value}
+              aria-pressed={view === value}
             >
-              {value === "all" ? "All" : titleCase(value)}
-              {value === "pending" && pendingCount > 0 ? (
-                <span className={cn("ml-1.5 rounded-full px-1.5 text-[10px]", filter === value ? "bg-white/20" : "bg-amber-100 text-amber-700")}>
-                  {pendingCount}
+              {value === "pending" ? "Pending Approvals" : "Approval History"}
+              {value === "pending" && !loading && items.length > 0 ? (
+                <span
+                  className={cn(
+                    "ml-1.5 rounded-full px-1.5 text-[10px]",
+                    view === value ? "bg-white/20" : "bg-amber-100 text-amber-700",
+                  )}
+                >
+                  {items.length}
                 </span>
               ) : null}
             </button>
@@ -144,182 +178,308 @@ export function ApprovalCenterPage() {
         </span>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[380px_minmax(0,1fr)]">
-        <div className="space-y-2">
-          {loading ? (
-            [0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-24 w-full" />)
-          ) : items.length === 0 ? (
-            <Card>
+      <Card className="mb-4 overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse text-left">
+            <thead>
+              <tr className="border-b border-border bg-ice/60 text-[10.5px] uppercase tracking-wide text-slate-500">
+                <th className="px-2.5 py-2.5 font-semibold">Request ID</th>
+                <th className="px-2.5 py-2.5 font-semibold">Request title</th>
+                <th className="px-2.5 py-2.5 font-semibold">Raised by</th>
+                <th className="px-2.5 py-2.5 font-semibold">Submitted at</th>
+                <th className="px-2.5 py-2.5 font-semibold">Approval requested at</th>
+                <th className="px-2.5 py-2.5 font-semibold">Priority</th>
+                <th className="px-2.5 py-2.5 font-semibold">Risk level</th>
+                <th className="px-2.5 py-2.5 font-semibold">Status</th>
+                <th className="px-2.5 py-2.5 text-right font-semibold">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {loading ? (
+                [0, 1, 2].map((i) => (
+                  <tr key={i} className="border-b border-border last:border-0">
+                    <td colSpan={9} className="px-3 py-2">
+                      <Skeleton className="h-10 w-full" />
+                    </td>
+                  </tr>
+                ))
+              ) : items.length === 0 ? (
+                <tr>
+                  <td colSpan={9}>
+                    <EmptyState
+                      icon={<CheckCircle2 className="h-5 w-5" />}
+                      title={view === "pending" ? "No pending approvals" : "No approval history yet"}
+                      description={
+                        view === "pending"
+                          ? "When a sensitive action needs authorisation, it appears here for review."
+                          : "Completed approvals and their decisions will be listed here."
+                      }
+                    />
+                  </td>
+                </tr>
+              ) : (
+                items.map((item) => (
+                  <tr
+                    key={item.id}
+                    onClick={() => openDetails(item.id)}
+                    className={cn(
+                      "cursor-pointer border-b border-border text-[12px] transition-colors last:border-0 hover:bg-ice/50",
+                      selectedId === item.id && "bg-sky-pale/40",
+                    )}
+                  >
+                    <td className="whitespace-nowrap px-2.5 py-3 align-top">
+                      <span className="mono text-[11px] text-storm">{item.request_id ?? item.incident_key ?? "—"}</span>
+                    </td>
+                    <td className="max-w-[220px] px-2.5 py-3 align-top">
+                      <p className="truncate font-medium text-storm-deep">{item.request_title ?? titleCase(item.action_type)}</p>
+                      <p className="truncate text-[10.5px] text-slate-500">{item.proposed_action ?? item.target}</p>
+                    </td>
+                    <td className="px-2.5 py-3 align-top">
+                      <p className="font-medium text-storm">{item.requester_name ?? "Unknown requester"}</p>
+                      <p className="truncate text-[10.5px] text-slate-500">{item.requester_job_title ?? item.requester_org ?? "—"}</p>
+                    </td>
+                    <td className="px-2.5 py-3 align-top text-[11.5px] text-slate-600">
+                      {formatDate(item.request_submitted_at)}
+                    </td>
+                    <td className="px-2.5 py-3 align-top text-[11.5px] text-slate-600">
+                      {formatDate(item.approval_requested_at ?? item.requested_at)}
+                    </td>
+                    <td className="px-2.5 py-3 align-top">
+                      {item.request_priority ? (
+                        <Badge tone={priorityTone(item.request_priority)}>{titleCase(item.request_priority)}</Badge>
+                      ) : (
+                        <span className="text-slate-400">—</span>
+                      )}
+                    </td>
+                    <td className="px-2.5 py-3 align-top">
+                      <Badge tone={RISK_TONE[item.risk] ?? "neutral"}>{titleCase(item.risk)}</Badge>
+                    </td>
+                    <td className="px-2.5 py-3 align-top">
+                      <Badge tone={statusTone(item.status)}>{titleCase(item.status)}</Badge>
+                      {item.status !== "pending" && item.request_status ? (
+                        <p className="mt-1 whitespace-nowrap text-[10px] text-slate-500">
+                          Request: {titleCase(item.request_status)}
+                        </p>
+                      ) : null}
+                    </td>
+                    <td className="px-2.5 py-3 align-top">
+                      <div className="flex justify-end">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            openDetails(item.id);
+                          }}
+                        >
+                          View details
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      <div ref={detailRef}>
+        <AnimatePresence mode="wait">
+          {selected ? (
+            <motion.div key={selected.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
+              <Card>
+                <div className="border-b border-border px-5 py-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="label">Approval Details</p>
+                      <h3 className="mt-1 text-[18px] font-semibold text-storm-deep">
+                        {selected.request_title ?? titleCase(selected.action_type)}
+                      </h3>
+                      <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-slate-500">
+                        <span>
+                          Raised by <span className="font-medium text-storm">{selected.requester_name ?? "Unknown requester"}</span>
+                        </span>
+                        <span className="mono text-storm">{selected.request_id ?? selected.incident_key ?? "—"}</span>
+                        <span>Submitted {formatDateTime(selected.request_submitted_at)}</span>
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge tone={statusTone(selected.status)}>{titleCase(selected.status)}</Badge>
+                      <Badge tone={RISK_TONE[selected.risk] ?? "neutral"}>{titleCase(selected.risk)} risk</Badge>
+                      <Link to={`/investigations/${selected.investigation_id}`}>
+                        <Button variant="outline" size="sm">
+                          Open request <ArrowRight className="h-3.5 w-3.5" />
+                        </Button>
+                      </Link>
+                    </div>
+                  </div>
+                </div>
+
+                <CardBody className="space-y-5">
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    <div className="rounded-xl border border-border p-3">
+                      <p className="label">Requester</p>
+                      <p className="mt-1 text-[12.5px] font-medium text-storm">{selected.requester_name ?? "Unknown requester"}</p>
+                      <p className="text-[11px] text-slate-500">{selected.requester_job_title ?? "—"}</p>
+                      {selected.requester_email ? <p className="mt-0.5 break-all text-[10.5px] text-slate-500">{selected.requester_email}</p> : null}
+                    </div>
+                    <div className="rounded-xl border border-border p-3">
+                      <p className="label">Organisation</p>
+                      <p className="mt-1 text-[12.5px] font-medium text-storm">{selected.requester_org ?? "—"}</p>
+                      <p className="text-[11px] text-slate-500">Request ID {selected.request_id ?? "—"}</p>
+                    </div>
+                    <div className="rounded-xl border border-border p-3">
+                      <p className="label">Assigned responder</p>
+                      <p className="mt-1 flex items-center gap-1.5 text-[12.5px] font-medium text-storm">
+                        <UserCheck className="h-3.5 w-3.5 text-steel-dark" /> {selected.assigned_responder_name ?? "Unassigned"}
+                      </p>
+                      <p className="text-[11px] text-slate-500">Not the requester</p>
+                    </div>
+                    <div className="rounded-xl border border-border p-3">
+                      <p className="label">Priority</p>
+                      <p className="mt-1">
+                        {selected.request_priority ? (
+                          <Badge tone={priorityTone(selected.request_priority)}>{titleCase(selected.request_priority)}</Badge>
+                        ) : (
+                          <span className="text-[12.5px] text-storm">Not set</span>
+                        )}
+                      </p>
+                      <p className="mt-1 text-[11px] text-slate-500">{formatDateTime(selected.request_submitted_at)}</p>
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-border p-4">
+                    <p className="label mb-1">Proposed action</p>
+                    <p className="text-[13px] font-medium text-storm-deep">
+                      {selected.proposed_action ?? `${titleCase(selected.action_type)}: ${selected.target}`}
+                    </p>
+                    <p className="mt-1 break-all text-[11.5px] text-slate-500">
+                      {titleCase(selected.action_type)} · {selected.tool_name} · <span className="mono">{selected.target}</span>
+                    </p>
+                  </div>
+
+                  <div>
+                    <p className="label mb-1">Why this action</p>
+                    <p className="text-[12.5px] leading-relaxed text-slate-700">{selected.reason || "—"}</p>
+                  </div>
+
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="rounded-xl border border-border p-3">
+                      <p className="label">Expected outcome</p>
+                      <p className="mt-1 text-[11.5px] leading-relaxed text-storm">{selected.expected_outcome || "—"}</p>
+                    </div>
+                    <div className="rounded-xl border border-border p-3">
+                      <p className="label">Side effects</p>
+                      <p className="mt-1 text-[11.5px] leading-relaxed text-storm">{selected.side_effects || "—"}</p>
+                    </div>
+                    <div className="rounded-xl border border-border p-3">
+                      <p className="label">Rollback</p>
+                      <p className="mt-1 text-[11.5px] leading-relaxed text-storm">{selected.rollback || "—"}</p>
+                    </div>
+                    <div className="rounded-xl border border-border p-3">
+                      <p className="label">Integrity hash</p>
+                      <p className="mono mt-1 break-all text-[10.5px] text-slate-600">{selected.params_hash}</p>
+                    </div>
+                  </div>
+
+                  {Array.isArray(selected.evidence) && selected.evidence.length > 0 ? (
+                    <div>
+                      <p className="label mb-1">Supporting evidence</p>
+                      <div className="space-y-1.5">
+                        {selected.evidence.map((item: any, index: number) => (
+                          <div key={index} className="flex items-start gap-2 rounded-lg border border-border px-2.5 py-2">
+                            <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-steel-dark" />
+                            <div className="min-w-0">
+                              <p className="text-[11.5px] font-medium text-storm">{item.label ?? item.evidence_id}</p>
+                              {item.title ? <p className="text-[10.5px] text-slate-500">{item.title}</p> : null}
+                            </div>
+                            {item.is_demo ? <Badge tone="warning" className="ml-auto shrink-0">demo</Badge> : null}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+
+                  <div>
+                    <p className="label mb-1">Exact action parameters</p>
+                    <pre className="mono max-h-48 overflow-auto rounded-xl border border-border bg-ice p-3 text-[10.5px] leading-relaxed text-storm">
+                      {JSON.stringify(selected.params, null, 2)}
+                    </pre>
+                    <p className="mt-1 text-[10.5px] text-slate-400">
+                      If these parameters change after you load the request, approval is refused.
+                    </p>
+                  </div>
+
+                  <div className="grid gap-x-6 gap-y-0 rounded-xl bg-ice px-3 py-2 sm:grid-cols-2">
+                    <KeyValue label="Request ID">{selected.request_id ?? "—"}</KeyValue>
+                    <KeyValue label="Approval ID">
+                      <span className="mono break-all">{selected.id}</span>
+                    </KeyValue>
+                    <KeyValue label="Submitted at">{formatDateTime(selected.request_submitted_at)}</KeyValue>
+                    <KeyValue label="Approval requested at">{formatDateTime(selected.approval_requested_at ?? selected.requested_at)}</KeyValue>
+                    <KeyValue label="Assigned responder">{selected.assigned_responder_name ?? "Unassigned"}</KeyValue>
+                    <KeyValue label="Decision">
+                      {selected.decided_at ? formatDateTime(selected.decided_at) : "Pending review"}
+                    </KeyValue>
+                    {selected.decided_by_name ? <KeyValue label="Decided by">{selected.decided_by_name}</KeyValue> : null}
+                    <KeyValue label="Request status">
+                      {selected.request_status ? titleCase(selected.request_status) : "—"}
+                    </KeyValue>
+                    <KeyValue label="Notifications sent">{selected.notifications_sent}</KeyValue>
+                  </div>
+
+                  {selected.decision_note ? (
+                    <p className="rounded-lg border border-border bg-white px-3 py-2 text-[11.5px] italic text-slate-600">
+                      “{selected.decision_note}”
+                    </p>
+                  ) : null}
+
+                  {selected.status === "pending" ? (
+                    selected.can_decide && has("approval:decide") ? (
+                      <div className="flex flex-wrap gap-2 border-t border-border pt-3">
+                        <Button size="sm" onClick={() => startDecision("approve")}>
+                          <ShieldCheck className="h-4 w-4" /> Approve
+                        </Button>
+                        <Button size="sm" variant="danger" onClick={() => startDecision("reject")}>
+                          <XCircle className="h-4 w-4" /> Reject
+                        </Button>
+                        <Button size="sm" variant="outline" onClick={() => startDecision("request_changes")}>
+                          <RefreshCw className="h-4 w-4" /> Request Changes
+                        </Button>
+                      </div>
+                    ) : (
+                      <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11.5px] text-amber-800">
+                        <ShieldX className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                        <p>
+                          You cannot decide this <strong>{selected.risk}</strong>-risk request. Approval authority is
+                          enforced server-side by the risk matrix.
+                        </p>
+                      </div>
+                    )
+                  ) : (
+                    <div className="flex items-start gap-2 rounded-lg border border-border bg-white px-3 py-2 text-[11.5px] text-slate-600">
+                      <Clock3 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                      <p>
+                        Decision recorded as <strong>{titleCase(selected.status)}</strong>. Request status is{" "}
+                        <strong>{titleCase(selected.request_status ?? "unknown")}</strong>. The decision is preserved in
+                        Approval History for audit.
+                      </p>
+                    </div>
+                  )}
+                </CardBody>
+              </Card>
+            </motion.div>
+          ) : (
+            <Card key="empty">
               <EmptyState
-                icon={<CheckCircle2 className="h-5 w-5" />}
-                title={filter === "pending" ? "Nothing waiting on you" : "No requests in this state"}
-                description={
-                  filter === "pending"
-                    ? "When an agent proposes a sensitive action, it pauses here until an authorised human decides."
-                    : "No approval requests match this filter."
-                }
+                icon={<Inbox className="h-5 w-5" />}
+                title="Select a request"
+                description="Choose an approval request above to inspect the requester, evidence and exact parameters."
               />
             </Card>
-          ) : (
-            items.map((item) => (
-              <button
-                key={item.id}
-                onClick={() => setSelectedId(item.id)}
-                className={cn(
-                  "w-full rounded-xl border bg-white p-3 text-left transition-all",
-                  selectedId === item.id ? "border-steel shadow-card ring-1 ring-steel/20" : "border-border hover:border-steel/40",
-                )}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="mono text-[10.5px] text-slate-400">{item.incident_key ?? item.investigation_id.slice(0, 10)}</p>
-                    <p className="mt-0.5 truncate text-[12.5px] font-semibold text-storm">{titleCase(item.action_type)}</p>
-                    <p className="truncate text-[11px] text-slate-500">{item.target}</p>
-                  </div>
-                  <Badge tone={RISK_TONE[item.risk] ?? "neutral"}>{item.risk}</Badge>
-                </div>
-                <div className="mt-2 flex items-center justify-between gap-2">
-                  <Badge
-                    tone={
-                      item.status === "pending" ? "warning" : item.status === "approved" ? "success" : item.status === "rejected" ? "critical" : "neutral"
-                    }
-                  >
-                    {titleCase(item.status)}
-                  </Badge>
-                  <span className="text-[10.5px] text-slate-400">{relativeTime(item.requested_at)}</span>
-                </div>
-              </button>
-            ))
           )}
-        </div>
-
-        <div>
-          <AnimatePresence mode="wait">
-            {selected ? (
-              <motion.div key={selected.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
-                <Card>
-                  <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border px-5 py-4">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Badge tone={RISK_TONE[selected.risk] ?? "neutral"}>{selected.risk} risk</Badge>
-                        <Badge tone={selected.status === "pending" ? "warning" : selected.status === "approved" ? "success" : selected.status === "rejected" ? "critical" : "neutral"}>
-                          {titleCase(selected.status)}
-                        </Badge>
-                        <span className="mono text-[10.5px] text-slate-400">{selected.action_key}</span>
-                      </div>
-                      <h3 className="mt-2 text-[16px] font-semibold text-storm-deep">{titleCase(selected.action_type)}</h3>
-                      <p className="mt-0.5 break-all text-[12px] text-slate-500">{selected.target}</p>
-                    </div>
-                    <Link to={`/investigations/${selected.investigation_id}`}>
-                      <Button variant="outline" size="sm">
-                        Open investigation <ArrowRight className="h-3.5 w-3.5" />
-                      </Button>
-                    </Link>
-                  </div>
-
-                  <CardBody className="space-y-4">
-                    <div>
-                      <p className="label mb-1">Why this action</p>
-                      <p className="text-[12.5px] leading-relaxed text-slate-700">{selected.reason}</p>
-                    </div>
-
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      <div className="rounded-xl border border-border p-3">
-                        <p className="label">Expected outcome</p>
-                        <p className="mt-1 text-[11.5px] leading-relaxed text-storm">{selected.expected_outcome}</p>
-                      </div>
-                      <div className="rounded-xl border border-border p-3">
-                        <p className="label">Side effects</p>
-                        <p className="mt-1 text-[11.5px] leading-relaxed text-storm">{selected.side_effects}</p>
-                      </div>
-                      <div className="rounded-xl border border-border p-3">
-                        <p className="label">Rollback</p>
-                        <p className="mt-1 text-[11.5px] leading-relaxed text-storm">{selected.rollback}</p>
-                      </div>
-                      <div className="rounded-xl border border-border p-3">
-                        <p className="label">Integrity</p>
-                        <p className="mono mt-1 break-all text-[10.5px] text-slate-600">{selected.params_hash}</p>
-                      </div>
-                    </div>
-
-                    <div>
-                      <p className="label mb-1">Exact action parameters</p>
-                      <pre className="mono max-h-48 overflow-auto rounded-xl border border-border bg-ice p-3 text-[10.5px] leading-relaxed text-storm">
-                        {JSON.stringify(selected.params, null, 2)}
-                      </pre>
-                      <p className="mt-1 text-[10.5px] text-slate-400">
-                        If these parameters change after you load the request, approval is refused.
-                      </p>
-                    </div>
-
-                    {Array.isArray(selected.evidence) && selected.evidence.length > 0 ? (
-                      <div>
-                        <p className="label mb-1">Supporting evidence</p>
-                        <div className="space-y-1.5">
-                          {selected.evidence.map((item: any, index: number) => (
-                            <div key={index} className="flex items-start gap-2 rounded-lg border border-border px-2.5 py-2">
-                              <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-steel-dark" />
-                              <div className="min-w-0">
-                                <p className="text-[11.5px] font-medium text-storm">{item.label ?? item.evidence_id}</p>
-                                {item.title ? <p className="text-[10.5px] text-slate-500">{item.title}</p> : null}
-                              </div>
-                              {item.is_demo ? <Badge tone="warning" className="ml-auto shrink-0">demo</Badge> : null}
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    ) : null}
-
-                    <div className="rounded-xl bg-ice px-3 py-2">
-                      <KeyValue label="Requested">{formatDate(selected.requested_at)}</KeyValue>
-                      <KeyValue label="Requested by">{selected.incident_key ?? "—"}</KeyValue>
-                      <KeyValue label="Decision">{selected.decided_at ? formatDate(selected.decided_at) : "Pending human review"}</KeyValue>
-                      {selected.decided_by_name ? <KeyValue label="Decided by">{selected.decided_by_name}</KeyValue> : null}
-                    </div>
-
-                    {selected.decision_note ? (
-                      <p className="rounded-lg border border-border bg-white px-3 py-2 text-[11.5px] italic text-slate-600">
-                        “{selected.decision_note}”
-                      </p>
-                    ) : null}
-
-                    {selected.status === "pending" ? (
-                      selected.can_decide && has("approval:decide") ? (
-                        <div className="flex flex-wrap gap-2 border-t border-border pt-3">
-                          <Button size="sm" onClick={() => { setNote(""); setDialogError(null); setDialog("approve"); }}>
-                            <ShieldCheck className="h-4 w-4" /> Approve
-                          </Button>
-                          <Button size="sm" variant="danger" onClick={() => { setNote(""); setDialogError(null); setDialog("reject"); }}>
-                            <XCircle className="h-4 w-4" /> Reject
-                          </Button>
-                          <Button size="sm" variant="outline" onClick={() => { setNote(""); setDialogError(null); setDialog("request_changes"); }}>
-                            <RefreshCw className="h-4 w-4" /> Request changes
-                          </Button>
-                        </div>
-                      ) : (
-                        <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11.5px] text-amber-800">
-                          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                          <p>
-                            Your role cannot decide a <strong>{selected.risk}</strong>-risk action. Approval authority is
-                            determined server-side by the risk matrix in Settings.
-                          </p>
-                        </div>
-                      )
-                    ) : null}
-                  </CardBody>
-                </Card>
-              </motion.div>
-            ) : (
-              <Card key="empty">
-                <EmptyState
-                  icon={<Inbox className="h-5 w-5" />}
-                  title="Select a request"
-                  description="Choose an approval request on the left to inspect its evidence and exact parameters."
-                />
-              </Card>
-            )}
-          </AnimatePresence>
-        </div>
+        </AnimatePresence>
       </div>
 
       <Dialog
@@ -330,18 +490,19 @@ export function ApprovalCenterPage() {
           dialog === "approve"
             ? "Approval is bound to the exact parameter hash. Execution is verified afterwards by read-back."
             : dialog === "reject"
-              ? "Rejection is final for this request and prevents all execution."
-              : "The investigation replans using your modification request."
+              ? "Rejection prevents all execution of this proposed action."
+              : "The request is returned for further information or changes before it can be approved."
         }
       >
         <div className="space-y-3">
           <div className="rounded-lg bg-ice px-3 py-2 text-[11.5px] text-slate-600">
             <span className="font-medium text-storm">{selected ? titleCase(selected.action_type) : ""}</span>{" "}
             {selected ? `on ${selected.target}` : ""}
+            {selected?.request_id ? <span className="mono ml-2 text-slate-500">{selected.request_id}</span> : null}
           </div>
           <div>
             <Label htmlFor="approval-note" hint={dialog === "reject" ? "required" : "optional"}>
-              {dialog === "request_changes" ? "Requested modification" : "Decision rationale"}
+              {dialog === "request_changes" ? "Requested changes" : "Decision reason"}
             </Label>
             <Textarea
               id="approval-note"
