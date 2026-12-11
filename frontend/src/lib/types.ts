@@ -335,6 +335,20 @@ export interface Approval {
   id: string;
   investigation_id: string;
   incident_key: string | null;
+  request_id: string | null;
+  request_title: string | null;
+  request_status: string | null;
+  request_priority: string | null;
+  request_submitted_at: string | null;
+  requester_id: string | null;
+  requester_name: string | null;
+  requester_email: string | null;
+  requester_job_title: string | null;
+  requester_org: string | null;
+  assigned_responder_name: string | null;
+  proposed_action: string | null;
+  approval_requested_at: string | null;
+  notifications_sent: number;
   action_key: string;
   action_type: string;
   tool_name: string;
@@ -406,6 +420,13 @@ export interface Notification {
   title: string;
   body: string;
   link: string | null;
+  approval_id: string | null;
+  request_id: string | null;
+  request_title: string | null;
+  decision: string | null;
+  actor_name: string | null;
+  decision_note: string | null;
+  request_status: string | null;
   read_at: string | null;
   created_at: string;
 }

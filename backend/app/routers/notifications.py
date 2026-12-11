@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
+import json
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import StreamingResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -46,6 +49,79 @@ def unread_count(
         )
     ) or 0
     return UnreadCount(unread=int(count))
+
+
+@router.get("/stream")
+def stream_notifications(
+    request: Request,
+    user: User = Depends(require("notification:read")),
+):
+    """Server-Sent Events stream of this user's new notifications.
+
+    Only persisted rows for the authenticated account are emitted; the stream
+    never carries another user's or another organisation's data. Clients may
+    reconnect safely: they simply refetch the authoritative inbox.
+    """
+    user_id = user.id
+
+    async def event_generator():
+        from ..db import SessionLocal
+
+        since = datetime.now(timezone.utc).replace(tzinfo=None)
+        seen: set[str] = set()
+        last_unread: int | None = None
+        idle = 0
+        try:
+            while True:
+                if await request.is_disconnected():
+                    break
+                with SessionLocal() as session:
+                    rows = session.scalars(
+                        select(Notification)
+                        .where(
+                            Notification.user_id == user_id,
+                            Notification.created_at >= since,
+                        )
+                        .order_by(Notification.created_at)
+                        .limit(50)
+                    ).all()
+                    unread = session.scalar(
+                        select(func.count(Notification.id)).where(
+                            Notification.user_id == user_id,
+                            Notification.read_at.is_(None),
+                        )
+                    ) or 0
+                    payloads = [
+                        NotificationOut.model_validate(row).model_dump(mode="json")
+                        for row in rows
+                        if row.id not in seen
+                    ]
+                for payload in payloads:
+                    seen.add(payload["id"])
+                    idle = 0
+                    yield (
+                        "event: notification\n"
+                        f"data: {json.dumps(payload, default=str)}\n\n"
+                    )
+                if unread != last_unread:
+                    last_unread = int(unread)
+                    yield f"event: unread\ndata: {json.dumps({'unread': int(unread)})}\n\n"
+                idle += 1
+                if idle % 15 == 0:
+                    yield ": keep-alive\n\n"
+                await asyncio.sleep(2)
+        except asyncio.CancelledError:  # client disconnected
+            return
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache, no-transform",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
 
 
 @router.post("/{notification_id}/read", response_model=NotificationOut)

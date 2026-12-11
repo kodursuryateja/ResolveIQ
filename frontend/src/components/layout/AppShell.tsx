@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useState } from "react";
+﻿import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -7,6 +7,8 @@ import {
   Bell,
   BookOpen,
   Building2,
+  CheckCheck,
+  CheckCircle2,
   ChevronDown,
   CreditCard,
   FlaskConical,
@@ -17,16 +19,20 @@ import {
   LogOut,
   Menu,
   Plus,
+  RefreshCw,
   ScrollText,
   Settings as SettingsIcon,
   ShieldCheck,
   UserRound,
   Users,
   X,
+  XCircle,
 } from "lucide-react";
 import { useAuth } from "../../lib/auth";
-import { api } from "../../lib/api";
-import { cn } from "../../lib/format";
+import { api, ApiError } from "../../lib/api";
+import { cn, relativeTime } from "../../lib/format";
+import { useNotificationStream } from "../../lib/stream";
+import type { Notification } from "../../lib/types";
 import { Badge, Button } from "../ui/primitives";
 import { roleLabel } from "../domain";
 
@@ -159,6 +165,79 @@ export function AppShell() {
   const [health, setHealth] = useState<{ llm_configured: boolean; status: string } | null>(null);
   const [pending, setPending] = useState(0);
   const [unread, setUnread] = useState(0);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [recent, setRecent] = useState<Notification[]>([]);
+  const [recentLoading, setRecentLoading] = useState(false);
+  const [notifError, setNotifError] = useState<string | null>(null);
+  const notifRef = useRef<HTMLDivElement | null>(null);
+
+  const loadRecent = useCallback(async () => {
+    setRecentLoading(true);
+    setNotifError(null);
+    try {
+      setRecent(await api<Notification[]>("/notifications?limit=8"));
+    } catch (err) {
+      setNotifError(err instanceof ApiError ? err.message : "Unable to load notifications");
+    } finally {
+      setRecentLoading(false);
+    }
+  }, []);
+
+  useNotificationStream({
+    enabled: has("notification:read"),
+    onNotification: (notification) => {
+      setRecent((prev) => [notification, ...prev.filter((n) => n.id !== notification.id)].slice(0, 8));
+      window.dispatchEvent(new CustomEvent("resolveiq:notification", { detail: notification }));
+    },
+    onUnread: (count) => setUnread(count),
+  });
+
+  useEffect(() => {
+    if (!notifOpen) return;
+    void loadRecent();
+    const onPointerDown = (event: MouseEvent) => {
+      if (notifRef.current && !notifRef.current.contains(event.target as Node)) setNotifOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setNotifOpen(false);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [notifOpen, loadRecent]);
+
+  const markNotificationRead = async (notification: Notification) => {
+    if (notification.read_at) return;
+    try {
+      await api(`/notifications/${notification.id}/read`, { method: "POST" });
+      setRecent((prev) =>
+        prev.map((row) => (row.id === notification.id ? { ...row, read_at: new Date().toISOString() } : row)),
+      );
+      setUnread((count) => Math.max(0, count - 1));
+    } catch {
+      /* the inbox page remains the authoritative view */
+    }
+  };
+
+  const openNotification = async (notification: Notification) => {
+    await markNotificationRead(notification);
+    setNotifOpen(false);
+    if (notification.link) navigate(notification.link);
+  };
+
+  const markAllNotifications = async () => {
+    try {
+      await api("/notifications/read-all", { method: "POST" });
+      const now = new Date().toISOString();
+      setRecent((prev) => prev.map((row) => ({ ...row, read_at: row.read_at ?? now })));
+      setUnread(0);
+    } catch (err) {
+      setNotifError(err instanceof ApiError ? err.message : "Unable to mark notifications read");
+    }
+  };
 
   const groups = useMemo(() => {
     return navForRole(user?.role)
@@ -171,6 +250,7 @@ export function AppShell() {
   useEffect(() => {
     setMobileOpen(false);
     setUserMenu(false);
+    setNotifOpen(false);
   }, [location.pathname]);
 
   useEffect(() => {
@@ -262,18 +342,124 @@ export function AppShell() {
               ) : null}
 
               {has("notification:read") ? (
-                <Link
-                  to="/notifications"
-                  className="relative rounded-lg border border-border bg-white p-2 text-slate-500 transition-colors hover:bg-ice hover:text-storm"
-                  aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}
-                >
-                  <Bell className="h-4 w-4" />
-                  {unread > 0 ? (
-                    <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-critical px-1 text-[9.5px] font-semibold text-white">
-                      {unread > 99 ? "99+" : unread}
-                    </span>
+                <div className="relative" ref={notifRef}>
+                  <button
+                    type="button"
+                    onClick={() => setNotifOpen((open) => !open)}
+                    className="relative rounded-lg border border-border bg-white p-2 text-slate-500 transition-colors hover:bg-ice hover:text-storm"
+                    aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}
+                    aria-haspopup="menu"
+                    aria-expanded={notifOpen}
+                  >
+                    <Bell className="h-4 w-4" />
+                    {unread > 0 ? (
+                      <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-critical px-1 text-[9.5px] font-semibold text-white">
+                        {unread > 99 ? "99+" : unread}
+                      </span>
+                    ) : null}
+                  </button>
+
+                  {notifOpen ? (
+                    <div
+                      className="absolute right-0 top-[calc(100%+8px)] z-50 w-[360px] max-w-[calc(100vw-24px)] overflow-hidden rounded-xl border border-border bg-white shadow-lift"
+                      role="menu"
+                      aria-label="Recent notifications"
+                    >
+                      <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
+                        <div>
+                          <p className="text-[12.5px] font-semibold text-storm-deep">Notifications</p>
+                          <p className="text-[10.5px] text-slate-500">
+                            {unread > 0 ? `${unread} unread` : "You are up to date"}
+                          </p>
+                        </div>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => void markAllNotifications()}
+                          disabled={unread === 0}
+                        >
+                          <CheckCheck className="h-3.5 w-3.5" /> Mark all read
+                        </Button>
+                      </div>
+
+                      {notifError ? (
+                        <p className="px-4 py-3 text-[11px] text-critical">{notifError}</p>
+                      ) : recentLoading && recent.length === 0 ? (
+                        <p className="px-4 py-6 text-center text-[11.5px] text-slate-400">Loading notifications…</p>
+                      ) : recent.length === 0 ? (
+                        <p className="px-4 py-6 text-center text-[11.5px] text-slate-400">No notifications yet.</p>
+                      ) : (
+                        <ul className="max-h-[380px] divide-y divide-border overflow-y-auto">
+                          {recent.map((notification) => {
+                            const tone =
+                              notification.decision === "approved"
+                                ? "text-emerald-600"
+                                : notification.decision === "rejected"
+                                  ? "text-critical"
+                                  : notification.decision === "changes_requested"
+                                    ? "text-amber-600"
+                                    : "text-steel-dark";
+                            const Icon =
+                              notification.decision === "approved"
+                                ? CheckCircle2
+                                : notification.decision === "rejected"
+                                  ? XCircle
+                                  : notification.decision === "changes_requested"
+                                    ? RefreshCw
+                                    : Bell;
+                            return (
+                              <li key={notification.id}>
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  onClick={() => void openNotification(notification)}
+                                  className={cn(
+                                    "flex w-full items-start gap-2.5 px-4 py-3 text-left transition-colors hover:bg-ice/60",
+                                    !notification.read_at && "bg-sky-pale/30",
+                                  )}
+                                >
+                                  <Icon className={cn("mt-0.5 h-4 w-4 shrink-0", tone)} />
+                                  <span className="min-w-0 flex-1">
+                                    <span className="flex items-center gap-1.5">
+                                      <span
+                                        className={cn(
+                                          "truncate text-[12px]",
+                                          notification.read_at ? "font-medium text-storm" : "font-semibold text-storm-deep",
+                                        )}
+                                      >
+                                        {notification.title}
+                                      </span>
+                                      {!notification.read_at ? (
+                                        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-steel" aria-label="Unread" />
+                                      ) : null}
+                                    </span>
+                                    <span className="mt-0.5 block truncate text-[11px] leading-relaxed text-slate-500">
+                                      {notification.body}
+                                    </span>
+                                    <span className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] text-slate-400">
+                                      {notification.request_id ? (
+                                        <span className="mono">{notification.request_id}</span>
+                                      ) : null}
+                                      <span>{relativeTime(notification.created_at)}</span>
+                                    </span>
+                                  </span>
+                                </button>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+
+                      <Link
+                        to="/notifications"
+                        onClick={() => setNotifOpen(false)}
+                        className="flex items-center justify-center gap-1 border-t border-border px-4 py-2.5 text-[11.5px] font-medium text-steel-dark hover:bg-ice"
+                      >
+                        View notification history
+                      </Link>
+                    </div>
                   ) : null}
-                </Link>
+                </div>
               ) : null}
 
               <div className="relative">
