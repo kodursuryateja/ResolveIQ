@@ -28,7 +28,7 @@ provided or authorised.
 
 | Suite | Command | Result |
 |---|---|---|
-| Backend | `python -m pytest tests -q` | **70 passed**, 3 warnings, 16.38 s |
+| Backend | `python -m pytest tests -q` | **70 passed**, 3 warnings, 36.96 s cold (16.38 s warm) |
 | Frontend build | `npm run build` | TypeScript + Vite passed, 9.77 s |
 | Frontend unit | `npm run test` | **13 passed** in 3 files, 13.84 s |
 | End-to-end | `npx playwright test` (deterministic server) | **4 passed**, 21.7 s |

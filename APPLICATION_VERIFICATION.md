@@ -42,7 +42,7 @@ were not touched. ResolveIQ was exercised through `http://127.0.0.1:8002`.
 
 | Suite | Command | Result |
 |---|---|---|
-| Backend | `backend/.venv/Scripts/python.exe -m pytest tests -q` | **70 passed** (16.38 s, Phase 5) |
+| Backend | `backend/.venv/Scripts/python.exe -m pytest tests -q` | **70 passed** (36.96 s cold, 16.38 s warm; Phase 5) |
 | Frontend unit/component | `npm run test -- --run` | **13 passed** (3 files) |
 | Type check | `npx tsc --noEmit` | **clean** (via `npm run build`) |
 | Production build | `npm run build` | **passed** (9.77 s) |
