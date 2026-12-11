@@ -35,15 +35,15 @@ provided or authorised.
 
 | Suite | Command | Result |
 |---|---|---|
-| Backend | `python -m pytest tests -q` | **70 passed**, 3 warnings, 36.96 s cold (16.38 s warm) |
-| Frontend build | `npm run build` | TypeScript + Vite passed, 6.08 s |
-| Frontend unit | `npm run test` | **15 passed** in 4 files, 6.39 s |
-| End-to-end | `npx playwright test` (deterministic server) | **4 passed**, 21.7 s |
+| Backend | `python -m pytest tests -q` | **73 passed**, 3 warnings, 24.09 s |
+| Frontend build | `npm run build` | TypeScript + Vite passed, 18.20 s |
+| Frontend unit | `npm run test` | **15 passed** in 4 files |
+| End-to-end | `npx playwright test` (deterministic server) | **5 passed**, 27.1 s |
 
 Backend coverage includes auth/RBAC, tenancy isolation, lifecycle, RAG,
-workflow/approval, claim verification, evaluation, job titles, model
-reliability, concurrency, cancellation and the three new Phase 5 integrity
-regressions.
+workflow/approval, requester-aware approval metadata and decision notifications
+(scenarios A–F), claim verification, evaluation, job titles, model reliability,
+concurrency, cancellation and the Phase 5 integrity regressions.
 
 ### Live Gemini execution
 
@@ -104,10 +104,14 @@ intact. The drill container was removed; production was untouched.
 
 ### Visual evidence
 
-Phase 6: 8 screenshots in `docs/screenshots/phase-6/`, captured by
-`frontend/scripts/capture-phase6.mjs` against a running build. They cover the
-sign-in card, expanded demonstration accounts, registration, administrator and
-responder dashboards, the approval desk, and 390 px mobile views.
+Phase 6: 18 screenshots in `docs/screenshots/phase-6/`. The authentication set
+(8) is captured by `frontend/scripts/capture-phase6.mjs`; the approval and
+notification set (10) by `frontend/scripts/capture-phase6-approvals.mjs` against
+the deterministic backend. They cover the sign-in card, expanded demonstration
+accounts, registration, administrator/responder dashboards, the approval desk,
+390 px mobile views, the requester-aware approval queue and detail, immutable
+Approval History, the post-decision workflow, the requester dashboard, the
+unread bell and the three decision notification cards.
 
 Phase 5: 25 screenshots in `docs/screenshots/phase-5/`, captured by
 `frontend/scripts/capture-phase5.mjs`. Historical Phase 2 and Phase 3

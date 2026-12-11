@@ -18,8 +18,19 @@ semantic versioning for application releases.
   constellation background using Steel Blue and Pale Sky signals.
 - `frontend/src/pages/Login.test.tsx`: two component tests covering the new
   entry point and the demonstration-account disclosure.
-- `frontend/scripts/capture-phase6.mjs` and 8 Phase 6 screenshots (desktop,
-  registration, demo accounts and 390 px mobile).
+- `frontend/scripts/capture-phase6.mjs` and 8 authentication/design screenshots
+  (desktop, registration, demo accounts and 390 px mobile).
+- Approval Center now exposes the persisted requester (name, job title,
+  authorised work email, organisation), request id, original submission time,
+  approval id/time, assigned responder and proposed action in the queue and
+  detail. The decision row is immutable and history also shows the subsequent
+  request status.
+- Durable approval-decision notifications for the requester (and the responder
+  for reject/change), with unread badge, header bell, notification history, mark
+  read / mark all read, request navigation and a caller-scoped SSE stream.
+- `frontend/scripts/capture-phase6-approvals.mjs` and 10 approval/notification
+  screenshots (queue, details, history, workflow, dashboard, bell and the three
+  decision cards).
 
 ### Changed
 
@@ -32,13 +43,19 @@ semantic versioning for application releases.
   security copy were re-laid out inside the reference card without removing any
   control.
 - API and UI version advanced to **6.0.0** / **v6.0**.
+- Approval decisions no longer overwrite `approvals.status`: the human decision
+  stays `approved`/`rejected`/`changes_requested`, while execution and
+  verification outcomes stay on the execution record. A partial (demo)
+  execution keeps the request in progress, never resolved.
+- Alembic `0004_notification_decision` and `0005_approval_decision_status`
+  extend the schema and normalise legacy rows without deleting data.
 
 ### Verified
 
-- Backend **70 passed**; frontend **15 passed** in 4 files; production build
-  passed; Playwright **4 passed**.
+- Backend **73 passed**; frontend **15 passed** in 4 files; production build
+  passed; Playwright **5 passed**.
 - Desktop (1440 x 900) and mobile (390 x 844) sign-in/register layouts captured
-  and reviewed.
+  and reviewed, plus 10 approval/notification captures at 1500 x 1100.
 - The running container is healthy on port 8002 with version 6.0.0.
 
 ---

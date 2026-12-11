@@ -106,10 +106,10 @@ during the fetch; the token is never placed in the URL.
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/approvals` | Queue (default pending, filters by status/risk) |
-| GET | `/approvals/{id}` | One approval with exact parameters |
-| GET | `/approvals/{id}/history` | Decisions and executions |
-| POST | `/approvals/{id}/decision` | `approve`, `reject` or `request_changes` |
+| GET | `/approvals` | Queue (default pending, filters by status/risk) with requester, request id, submission time, responder and proposed action |
+| GET | `/approvals/{id}` | One approval with exact parameters and authorised requester identity |
+| GET | `/approvals/{id}/history` | Immutable decision plus execution/verification outcome |
+| POST | `/approvals/{id}/decision` | `approve`, `reject` or `request_changes`; writes requester notifications in the same transaction |
 
 ```json
 {
@@ -172,8 +172,9 @@ latency.
 |---|---|---|
 | GET | `/audit` | Paginated audit log (filters, CSV export via UI) |
 | GET | `/audit/actions` | Distinct action names |
-| GET | `/notifications` | Inbox |
+| GET | `/notifications` | Caller-scoped persisted inbox (decision metadata included) |
 | GET | `/notifications/unread-count` | Badge count |
+| GET | `/notifications/stream` | Caller-scoped SSE: `notification` and `unread` events |
 | POST | `/notifications/{id}/read` | Mark read |
 | POST | `/notifications/read-all` | Mark all read |
 | DELETE | `/notifications/{id}` | Dismiss |

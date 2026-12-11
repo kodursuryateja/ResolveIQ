@@ -1,15 +1,19 @@
-# Phase 6 screenshots — reference-aligned authentication
+# Phase 6 screenshots — reference-aligned interface, approvals and notifications
 
-Captured on 2026-12-11 from the ResolveIQ 6.0.0 build by
-`frontend/scripts/capture-phase6.mjs` via Playwright Chromium. No image in this
-folder is synthetic, staged or edited; each is a direct viewport capture of the
-running application.
+Captured on 2026-12-11 from the ResolveIQ 6.0.0 build by Playwright Chromium.
+The authentication set is captured by `frontend/scripts/capture-phase6.mjs`; the
+approval lifecycle and notification set by
+`frontend/scripts/capture-phase6-approvals.mjs`. No image in this folder is
+synthetic, staged or edited; each is a direct capture of the running
+application.
 
 The reference supplied for this phase showed a centred white card on a dark navy
 network field, with five palette swatches. Those swatches are implemented as the
 product tokens: Deep Storm `#1E293B`, Storm Gray `#344054`, Steel Blue
 `#7EA5C7`, Pale Sky `#DCEAF7` and Cloud White `#F8FAFC`. The palette is also
 recorded as [`../../reference-images/palette.svg`](../../reference-images/palette.svg).
+
+## Authentication and design
 
 | File | Viewport | What it shows |
 |---|---|---|
@@ -22,6 +26,34 @@ recorded as [`../../reference-images/palette.svg`](../../reference-images/palett
 | `07-login-mobile.jpeg` | 390 × 844, 2× scale | Mobile sign-in: card, inputs, action, footer and demo disclosure |
 | `08-register-mobile.jpeg` | 390 × 844, 2× scale | Mobile registration form |
 
+## Approval lifecycle
+
+The queue and detail lead with the persisted requester (Tom Whitfield, Business
+Requester) and the original request id/time. The assigned responder (Lena
+Fischer) is shown separately and never substituted for the requester.
+
+| File | Viewport | What it shows |
+|---|---|---|
+| `approvals/approval-queue-requester.png` | 1500 × 1100, full page | Approval Center → Pending Approvals with Request ID, request title, Raised by, Submitted at, Approval requested at, Priority, Risk level, Status and Actions |
+| `approvals/approval-details-before-decision.png` | 1500 × 1100, full page | Approval Details before a decision: requester, organisation, responder, proposed action, evidence, exact parameters and Approve / Reject / Request Changes |
+| `approvals/approval-history.png` | 1500 × 1100, full page | Approval History with immutable approved, rejected and changes-requested decisions plus the subsequent request status |
+| `approvals/approval-workflow-complete.png` | 1500 × 1100, full page | The investigation after approval: Decision: Approved, demo execution labelled, lifecycle In Progress (not resolved) |
+
+## Requester notifications and dashboard
+
+Notifications are persisted per recipient and delivered over the caller-scoped
+SSE stream. The bell, unread count, history and requester dashboard all read the
+stored rows. Approval, execution and verification are shown as separate events.
+
+| File | Viewport | What it shows |
+|---|---|---|
+| `notifications/requester-dashboard-updated.png` | 1500 × 1100, full page | Requester dashboard after the decisions: open requests, unread count and request status |
+| `notifications/unread-count-bell.png` | 1500 × 1100, full page | Header bell with unread badge and recent decision notifications |
+| `notifications/notification-approved.png` | 1500 × 1100, full page | Notification history with approved, rejected and changes-requested cards |
+| `notifications/notification-approved-detail.png` | card | Approved notification: exact wording, request/approval IDs, approver, reason and request status |
+| `notifications/notification-rejected.png` | card | Rejected notification: exact wording, reason and authorised request link |
+| `notifications/notification-changes-requested.png` | card | Changes-requested notification: exact wording, required change and request status |
+
 ## Reproduce
 
 ```powershell
@@ -31,7 +63,23 @@ npm run build
 node scripts/capture-phase6.mjs
 ```
 
-Default capture base: `http://127.0.0.1:8011`.
-Output: `docs/screenshots/phase-6/`.
+The approval/notification set needs a deterministic backend so four
+investigations pause for approval quickly (no live model quota):
+
+```powershell
+# from backend/
+$env:RESOLVEIQ_DATA_DIR="$env:TEMP\resolveiq-capture"
+$env:SEED_DEMO_USERS="true"
+$env:ALLOW_DETERMINISTIC_FALLBACK="true"
+$env:ENABLE_LIVE_NETWORK="false"
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --port 8011
+
+# from frontend/
+$env:CAPTURE_BASE_URL="http://127.0.0.1:8011"
+node scripts/capture-phase6-approvals.mjs
+```
+
+Default capture base: `http://127.0.0.1:8011`. Output:
+`docs/screenshots/phase-6/`.
 
 Phase 5 evidence remains in `../phase-5/` and is not overwritten.

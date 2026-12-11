@@ -31,10 +31,12 @@ colours and forms) remains coherent with the new sign-in experience.
 |---|---|
 | **Sign-in** | Centred card, "Welcome back", dark navy action, "Secure enterprise workspace" footer |
 | **Palette** | Deep Storm `#1E293B`, Storm Gray `#344054`, Steel Blue `#7EA5C7`, Pale Sky `#DCEAF7`, Cloud White `#F8FAFC` |
+| **Approval Center** | Requester-aware queue and detail, immutable decision history, Approve / Reject / Request Changes |
+| **Notifications** | Persistent per-recipient decision notifications with unread badge, bell menu, inbox and SSE delivery |
 | **Responsive** | Desktop and 390 px mobile layouts verified; registration and demo accounts remain fully usable |
 | **Frontend** | TypeScript + Vite build passed; **15 Vitest tests passed** (4 files, incl. the login screen) |
-| **Backend / E2E** | **70 backend tests** and **4 Playwright journeys** still pass |
-| **UI evidence** | 8 Phase 6 screenshots in [`docs/screenshots/phase-6/`](docs/screenshots/phase-6/) |
+| **Backend / E2E** | **73 backend tests** passed (incl. approval notification scenarios A–F); **5 Playwright journeys** passed |
+| **UI evidence** | 18 Phase 6 screenshots in [`docs/screenshots/phase-6/`](docs/screenshots/phase-6/) (auth, approvals, notifications) |
 | **Release** | Application/API version **6.0.0**, shell footer **v6.0** |
 
 Full evidence: [`docs/FINAL_VERIFICATION.md`](docs/FINAL_VERIFICATION.md) and
@@ -314,7 +316,15 @@ non-sensitive runtime values.
   schemes and off-allowlist redirects are rejected.
 - **Approval integrity.** Approving requires the correct permission, a role
   allowed for that risk level, and the exact parameter hash the approver saw.
-  Replaying a decision is idempotent.
+  Replaying a decision is idempotent. The original requester is resolved from
+  the stored relationships, never from the assigned responder.
+- **Decision notifications.** Every decision writes durable per-recipient rows
+  (requester always; responder for reject/change) in the same transaction, then
+  delivers them over the caller's own SSE stream. Offline recipients keep the
+  unread row until their next sign-in.
+- **Decision is not execution.** The approval row keeps the human decision;
+  execution and verification outcomes live on the execution record. Only a
+  verified completion marks a request resolved.
 - **Redaction.** Passwords, tokens, API keys and DSNs are stripped from logs,
   audit details and API output.
 - **No false resolution.** A demo execution can never produce
@@ -325,9 +335,9 @@ non-sensitive runtime values.
 ## Testing
 
 ```bash
-# Backend — 70 tests (auth, RBAC, tenancy, lifecycle, RAG, workflow,
-# approval, verification, evaluation, job titles, model reliability,
-# concurrent execution, metrics and Phase 5 integrity regressions)
+# Backend — 73 tests (auth, RBAC, tenancy, lifecycle, RAG, workflow,
+# approval and notification delivery, verification, evaluation, job titles,
+# model reliability, concurrent execution, metrics and integrity regressions)
 cd backend
 python -m pytest tests -q
 
@@ -376,12 +386,17 @@ stores every run. Metrics are computed from actual persisted output:
 |---|---|
 | ![Reference-aligned sign-in](docs/screenshots/phase-6/01-login.jpeg) | ![Admin dashboard](docs/screenshots/phase-6/04-dashboard-admin.jpeg) |
 
+| Approval Center with requester identity | Decision notification for the requester |
+|---|---|
+| ![Approval queue](docs/screenshots/phase-6/approvals/approval-queue-requester.png) | ![Approved notification](docs/screenshots/phase-6/notifications/notification-approved-detail.png) |
+
 | Live investigation, completed and verified | Approval and execution record |
 |---|---|
 | ![Live investigation](docs/screenshots/phase-5/10-investigation-overview.jpeg) | ![Approval centre](docs/screenshots/phase-5/14-approval-centre.jpeg) |
 
 The final set is in [`docs/screenshots/phase-6/`](docs/screenshots/phase-6/)
-(8 screens, including mobile and registration). Phase 5 remains in
+(18 screens: 8 authentication/design, 4 approval lifecycle, 6 notification and
+dashboard views). Phase 5 remains in
 [`docs/screenshots/phase-5/`](docs/screenshots/phase-5/) (25 screens). Historical
 phases are preserved in `phase-2/` and `phase-3/`; `phase-1/` and `phase-4/`
 contain an honest note because no screenshots were captured or recoverable for
@@ -393,7 +408,7 @@ those phases.
 
 ```
 backend/        FastAPI app, auth/tenancy, LangGraph agents, tools, RAG, evaluation, tests
-backend/alembic Alembic environment and revisions 0001-0003
+backend/alembic Alembic environment and revisions 0001-0005
 frontend/       React SPA, five role dashboards + shared pages, Vitest + Playwright
 scripts/        Backup and restore tooling (shell and PowerShell)
 .github/        CI workflow (backend, frontend, deterministic E2E)

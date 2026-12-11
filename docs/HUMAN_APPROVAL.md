@@ -58,33 +58,70 @@ failure, never blindly retried, because the first attempt may have succeeded.
 ## 4. Decision lifecycle
 
 ```
-pending ──approve──> approved ──execute──> executed
-   │                    │
-   │                    └──failure──> failed
-   ├──reject──────────> rejected        (no execution)
-   ├──request_changes─> changes_requested (no execution)
-   └──invalidated─────> invalidated     (checkpoint repair / cancellation)
+pending ──approve────────> approved        (decision is immutable)
+   ├──reject─────────────> rejected         (no execution)
+   ├──request_changes────> changes_requested (no execution)
+   └──invalidated────────> invalidated      (checkpoint repair / cancellation)
+
+execution record: running ──> succeeded | demo_only | failed | unknown
+investigation:    in_progress ──> resolved only after verified completion
 ```
 
 Only `approve` resumes the graph. `reject` and `request_changes` return a
 terminal or paused outcome with a reason and never call the tool. Cancelling the
 investigation invalidates any pending approval.
 
-## 5. What the approver sees
+The approval row records the **human decision** and is not overwritten by the
+execution result. Execution, verification and resolution are separate, later
+events; a demo execution therefore leaves the request in progress rather than
+claiming resolution.
 
-The approval card shows:
+## 5. Decision notifications
+
+Each decision writes durable notification rows in the same transaction as the
+decision itself:
+
+- the original requester always receives the decision;
+- the assigned responder also receives a reject or change request when their
+  intervention is required;
+- an approval does **not** notify the responder.
+
+The row stores the notification id, request id, approval id, request title,
+decision, approver name, decision timestamp, reason and the request status at
+decision time. The exact wording is fixed:
+
+| Decision | Message |
+|---|---|
+| approved | “Your request has been approved. The proposed remediation action will proceed.” |
+| rejected | “The proposed action for your request has been rejected. Review the provided reason for further information.” |
+| changes requested | “Additional information or changes are required before the proposed action can be approved.” |
+
+A per-recipient `dedupe_key` makes retries and duplicate worker deliveries
+idempotent. Notifications are scoped to the authenticated account and delivered
+over `GET /api/notifications/stream` (server-sent events); an offline recipient
+keeps the unread row until their next sign-in. The header bell, unread count and
+`/notifications` history read the persisted rows only.
+
+## 6. What the approver sees
+
+The Approval Center shows the **requester** resolved from the investigation
+relationships (never the assigned responder): full name, job title, work email
+where authorised, organisation, request id and original submission time. The
+queue and detail also expose the approval id, proposed action, risk, priority,
+status and the assigned responder as a separate field.
+
+The detail view adds:
 
 - the action name and target,
 - the exact parameters (JSON),
 - expected outcome, side effects and rollback,
-- the risk level and why it was assigned,
-- who requested it and when,
-- the parameter hash.
+- the parameter hash,
+- the current request status and decision history.
 
 The approver can add a decision note. The note is stored with the decision and
-shown in the timeline and audit trail.
+shown in the requester notification, the timeline and the audit trail.
 
-## 6. Execution verification
+## 7. Execution verification
 
 Approval is not the same as success. After execution the runtime verifies the
 result independently:
@@ -103,14 +140,14 @@ The report exposes `resolution_status`:
 The UI renders these labels verbatim. It never upgrades an unverified execution
 to "resolved".
 
-## 7. Audit trail
+## 8. Audit trail
 
 Every approval transition writes an `AuditLog` row and a `WorkflowEvent`:
 created, viewed (where relevant), decided, executed, failed, invalidated. The
 audit export is available as CSV from the Audit trail page; report export is
 available as JSON and Markdown.
 
-## 8. Verified example
+## 9. Verified example
 
 The final Phase 5 live run (`INC-2026-0008`, 2026-12-10):
 
@@ -131,22 +168,30 @@ The final Phase 5 live run (`INC-2026-0008`, 2026-12-10):
 This is the same run shown in
 `docs/screenshots/phase-5/10-investigation-overview.jpeg`.
 
-## 9. Failure handling
+## 10. Failure handling
 
 - Expired/invalid approval id: `404`.
 - Wrong role or self-approval: `403` with a specific reason.
 - Hash mismatch: `409`.
 - Already decided: `409` and the existing decision is returned.
-- Execution failure: persisted as `failed`, timeline emits `execution_result`
-  at error level, report says unresolved. The record is never left `running`.
+- Execution failure: the execution record is persisted as `failed`, the timeline
+  emits `execution_result` at error level and the report says unresolved. The
+  approval decision stays `approved`; the record is never left `running`.
 
-## 10. API summary
+## 11. API summary
 
 ```http
 GET  /api/approvals?status=pending
 GET  /api/approvals/{approval_id}
 GET  /api/approvals/{approval_id}/history
 POST /api/approvals/{approval_id}/decision
+
+GET  /api/notifications               # requester/responder own inbox
+GET  /api/notifications/unread-count
+GET  /api/notifications/stream        # server-sent events, caller-scoped
+POST /api/notifications/{id}/read
+POST /api/notifications/read-all
+DELETE /api/notifications/{id}
 ```
 
 Decision body:
