@@ -37,7 +37,7 @@ test("all static views render for an authorised administrator", async ({ page })
   const views: Array<[string, string | RegExp]> = [
     ["/", /Northwind Retail control room/i],
     ["/investigations/new", "Describe the problem in business language"],
-    ["/approvals", "Human-in-the-loop decisions"],
+    ["/approvals", "Approval Center"],
     ["/incidents", "Service request register"],
     ["/knowledge", "Enterprise retrieval corpus"],
     ["/evaluation", "Measured agent quality"],
