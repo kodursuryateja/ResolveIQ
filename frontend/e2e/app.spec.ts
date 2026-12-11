@@ -3,8 +3,21 @@ import { expect, test, type Page } from "@playwright/test";
 const PASSWORD = "ResolveIQ!2026";
 
 async function signIn(page: Page, email = "admin@resolveiq.demo", password = PASSWORD) {
-  await page.goto("/login");
-  await page.getByLabel("Work email").fill(email);
+  // After a role signs out, the in-memory auth state can redirect /login while
+  // the next full navigation is still in flight. Clear storage and retry until
+  // the sign-in form is actually rendered.
+  const emailField = page.getByLabel("Work email");
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    await page.evaluate(() => window.localStorage.clear()).catch(() => undefined);
+    try {
+      await page.goto("/login");
+    } catch (error) {
+      if (!String(error).includes("interrupted by another navigation")) throw error;
+    }
+    if (await emailField.isVisible().catch(() => false)) break;
+    await page.waitForTimeout(200);
+  }
+  await emailField.fill(email);
   await page.getByRole("textbox", { name: /^Password/ }).fill(password);
   await page.getByRole("button", { name: /Sign in/i }).click();
   await expect(page).toHaveURL(/\/$/, { timeout: 20_000 });

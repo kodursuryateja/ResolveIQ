@@ -3,8 +3,18 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 const PASSWORD = "ResolveIQ!2026";
 
 async function signIn(page: Page, email = "customer@resolveiq.demo") {
-  await page.goto("/login");
-  await page.getByLabel("Work email").fill(email);
+  const emailField = page.getByLabel("Work email");
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    await page.evaluate(() => window.localStorage.clear()).catch(() => undefined);
+    try {
+      await page.goto("/login");
+    } catch (error) {
+      if (!String(error).includes("interrupted by another navigation")) throw error;
+    }
+    if (await emailField.isVisible().catch(() => false)) break;
+    await page.waitForTimeout(200);
+  }
+  await emailField.fill(email);
   await page.getByRole("textbox", { name: /^Password/ }).fill(PASSWORD);
   await page.getByRole("button", { name: /Sign in/i }).click();
   await expect(page).toHaveURL(/\/$/, { timeout: 20_000 });
