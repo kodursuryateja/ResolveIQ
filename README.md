@@ -38,6 +38,7 @@ completed a full live investigation.
 | **Docker** | Reproducible BuildKit build exit 0; image booted healthy and promoted |
 | **Backup/restore** | Dump + data archive restored into an isolated database and served by a throwaway container |
 | **UI evidence** | 25 screenshots in [`docs/screenshots/phase-5/`](docs/screenshots/phase-5/) |
+| **CI** | GitHub Actions run `48710150897`: backend, frontend and E2E all success |
 
 Full evidence: [`docs/FINAL_VERIFICATION.md`](docs/FINAL_VERIFICATION.md) and
 [`BUILD_STATUS.md`](BUILD_STATUS.md). The current stack runs at

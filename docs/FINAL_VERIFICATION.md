@@ -201,7 +201,18 @@ snapshot, not data loss.
 
 ## 9. CI
 
-<!-- CI_RESULT -->
+GitHub Actions run **48710150897** on commit `f05f91b` completed with
+conclusion **success**:
+
+| Job | Result |
+|---|---|
+| Backend tests | success |
+| Frontend checks (tsc, Vitest, production build) | success |
+| End-to-end (deterministic, no paid model calls) | success |
+
+The run is visible at
+<https://github.com/kodursuryateja/ResolveIQ/actions/runs/48710150897>.
+It is triggered by the same workflow that runs on every push to `main`.
 
 ## 10. Requirement classification
 

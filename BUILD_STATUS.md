@@ -118,7 +118,7 @@ Phase 1 and Phase 4 have explanatory READMEs instead of fabricated images.
 | Alembic migrations | Complete | `0001` -> `0002` -> `0003` |
 | Backup/restore | Complete | Shell + PowerShell; drill executed |
 | Docker image | Complete | Reproducible BuildKit build |
-| CI workflow | Defined | Backend, frontend, E2E jobs; execution recorded after push |
+| CI workflow | Verified | Run `48710150897` on `f05f91b`: backend, frontend and deterministic E2E all succeeded |
 | Public deployment | Not authorised | No hosting credentials; local stack is the deliverable |
 
 ## Notable fixes in this phase

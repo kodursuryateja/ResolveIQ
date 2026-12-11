@@ -111,7 +111,7 @@ product; they are not claimed as live integrations.
 | P38 | Checkpoint storage is thread-safe | `agents/graph.py` thread-local `SqliteSaver`; WAL initialised once; busy timeout | `test_each_worker_owns_its_own_checkpointer`; full suite | Met |
 | P39 | Runtime persists terminal statuses authoritatively | `_finalize` writes `completed` / `partially_completed` / `rejected` | concurrency test; existing workflow suite | Met |
 | P40 | Operational metrics from real data | `GET /api/metrics` (tenant-scoped, `settings:read`); health reports capacity | `test_metrics_are_permission_checked_and_tenant_scoped` | Met |
-| P41 | CI executes tests and build | `.github/workflows/ci.yml` (backend, frontend, deterministic E2E) | workflow definition; same commands run locally | Met (definition) |
+| P41 | CI executes tests and build | `.github/workflows/ci.yml` (backend, frontend, deterministic E2E) | GitHub Actions run `48710150897` on `f05f91b`: all three jobs succeeded | Met |
 | P42 | Backup and restore tooling | `scripts/backup.sh`, `scripts/restore.sh`, manifest, git-ignored archives | shell syntax review; documented drill | Met (tooling) |
 | P43 | Resolve shipped dependency advisory | `react-router-dom` 7.18.7 | `npm audit`; `tsc`, Vitest and production build | Met |
 | P44 | Operational documentation | `docs/OPERATIONS.md`; README, build status, changelog updated | document review | Met |
