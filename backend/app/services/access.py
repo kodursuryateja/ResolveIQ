@@ -210,6 +210,14 @@ def notify(
     body: str = "",
     type: str = "info",
     link: str | None = None,
+    approval_id: str | None = None,
+    request_id: str | None = None,
+    request_title: str | None = None,
+    decision: str | None = None,
+    actor_name: str | None = None,
+    decision_note: str | None = None,
+    request_status: str | None = None,
+    dedupe_key: str | None = None,
 ) -> Notification | None:
     if not user_id:
         return None
@@ -220,6 +228,14 @@ def notify(
         title=title[:240],
         body=body[:4000],
         link=link,
+        approval_id=approval_id,
+        request_id=request_id,
+        request_title=request_title[:240] if request_title else None,
+        decision=decision,
+        actor_name=actor_name,
+        decision_note=decision_note,
+        request_status=request_status,
+        dedupe_key=dedupe_key,
     )
     db.add(row)
     return row
@@ -274,7 +290,9 @@ def sync_workflow_lifecycle(inv: Investigation, workflow_status: str, db: Sessio
         "awaiting_clarification": "awaiting_customer",
         "needs_clarification": "awaiting_customer",
         "completed": "resolved",
-        "partially_completed": "resolved",
+        # Completion is not resolution: an approval or a demo execution still
+        # requires verification, so the request stays in progress.
+        "partially_completed": "in_progress",
         "rejected": "in_progress",
         "failed": "failed",
         "cancelled": "closed",

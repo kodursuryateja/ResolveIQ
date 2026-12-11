@@ -13,29 +13,111 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from ..agents.workflow import resume_after_approval
 from ..db import get_db
-from ..models import Approval, Investigation, User
+from ..models import Approval, Investigation, Notification, Organization, User
 from ..schemas import ApprovalDecision, ApprovalOut
 from ..security import can_approve, has_permission, require
 from ..services.access import (
     approval_query_for,
     can_access_investigation,
     notify,
+    record_transition,
     role_of,
 )
 from ..services.audit import audit
 
-router = APIRouter(prefix="/approvals", tags=["Human-in-the-loop"])
+router = APIRouter(prefix="/approvals", tags=["Approvals"])
+
+_APPROVAL_COPY: dict[str, tuple[str, str]] = {
+    "approved": (
+        "Request approved",
+        "Your request has been approved. The proposed remediation action will proceed.",
+    ),
+    "rejected": (
+        "Request rejected",
+        "The proposed action for your request has been rejected. Review the provided reason for further information.",
+    ),
+    "changes_requested": (
+        "Changes requested",
+        "Additional information or changes are required before the proposed action can be approved.",
+    ),
+}
+
+_EMAIL_VISIBLE_ROLES = {"admin", "responder", "approver"}
 
 
-def _out(db: Session, approval: Approval, user: User) -> ApprovalOut:
-    inv = db.get(Investigation, approval.investigation_id)
+class _ApprovalContext:
+    """Batch-loaded records used to enrich approvals without N+1 queries."""
+
+    def __init__(self, db: Session, approvals: list[Approval]):
+        inv_ids = {a.investigation_id for a in approvals}
+        self.investigations = {
+            inv.id: inv
+            for inv in db.scalars(select(Investigation).where(Investigation.id.in_(inv_ids))).all()
+        } if inv_ids else {}
+        user_ids = {
+            uid
+            for inv in self.investigations.values()
+            for uid in (inv.created_by, inv.assigned_to)
+            if uid
+        }
+        self.users = {
+            u.id: u for u in db.scalars(select(User).where(User.id.in_(user_ids))).all()
+        } if user_ids else {}
+        org_ids = {inv.org_id for inv in self.investigations.values() if inv.org_id}
+        self.organizations = {
+            o.id: o for o in db.scalars(select(Organization).where(Organization.id.in_(org_ids))).all()
+        } if org_ids else {}
+        approval_ids = [a.id for a in approvals]
+        self.notification_counts = {
+            approval_id: int(count)
+            for approval_id, count in db.execute(
+                select(Notification.approval_id, func.count(Notification.id))
+                .where(Notification.approval_id.in_(approval_ids))
+                .group_by(Notification.approval_id)
+            ).all()
+        } if approval_ids else {}
+
+
+def _out(
+    db: Session,
+    approval: Approval,
+    user: User,
+    context: _ApprovalContext | None = None,
+) -> ApprovalOut:
+    ctx = context or _ApprovalContext(db, [approval])
+    inv = ctx.investigations.get(approval.investigation_id)
+    requester = ctx.users.get(inv.created_by) if inv and inv.created_by else None
+    responder = ctx.users.get(inv.assigned_to) if inv and inv.assigned_to else None
+    organization = ctx.organizations.get(inv.org_id) if inv and inv.org_id else None
+
     out = ApprovalOut.model_validate(approval)
     out.incident_key = inv.incident_key if inv else None
+    out.request_id = inv.incident_key if inv else None
+    out.request_title = inv.title if inv else None
+    out.request_status = inv.lifecycle_status if inv else None
+    out.request_priority = inv.priority if inv else None
+    out.request_submitted_at = inv.created_at if inv else None
+    out.approval_requested_at = approval.requested_at
+    if requester is not None:
+        out.requester_id = requester.id
+        out.requester_name = requester.name
+        out.requester_job_title = requester.title
+        # Work email is only exposed to the requester and authorised staff.
+        if requester.id == user.id or role_of(user) in _EMAIL_VISIBLE_ROLES:
+            out.requester_email = requester.email
+    if organization is not None:
+        out.requester_org = organization.name
+    out.assigned_responder_name = responder.name if responder else None
+    if not out.assigned_responder_name:
+        out.assigned_responder_name = "Unassigned"
+    if inv is not None:
+        out.proposed_action = f"{approval.action_type.replace('_', ' ').capitalize()}: {approval.target}"
+    out.notifications_sent = ctx.notification_counts.get(approval.id, 0)
     out.can_decide = bool(
         approval.status == "pending"
         and inv is not None
@@ -57,8 +139,9 @@ def list_approvals(
     stmt = approval_query_for(user).order_by(Approval.requested_at.desc()).limit(limit)
     if status and status != "all":
         stmt = stmt.where(Approval.status == status)
-    rows = db.scalars(stmt).all()
-    return [_out(db, a, user) for a in rows]
+    rows = list(db.scalars(stmt).all())
+    context = _ApprovalContext(db, rows)
+    return [_out(db, a, user, context) for a in rows]
 
 
 @router.get("/{approval_id}", response_model=ApprovalOut)
@@ -136,45 +219,101 @@ def decide(
                 detail=f"Investigation is not awaiting approval (status={inv.status if inv else 'missing'}).",
             )
 
+    new_status = {
+        "approve": "approved",
+        "reject": "rejected",
+        "request_changes": "changes_requested",
+    }[payload.decision]
     now = datetime.now(timezone.utc)
-    approval.decided_at = now
-    approval.decided_by = user.id
-    approval.decided_by_name = user.name
-    approval.decision_note = payload.note
-    approval.modification_request = payload.modification_request
 
-    if payload.decision == "approve":
-        approval.status = "approved"
-    elif payload.decision == "reject":
-        if not payload.note:
-            raise HTTPException(
-                status_code=422, detail="A rejection reason is required for the audit trail"
-            )
-        approval.status = "rejected"
-    else:
-        if not payload.modification_request and not payload.note:
-            raise HTTPException(
-                status_code=422, detail="Describe the modification you are requesting"
-            )
-        approval.status = "changes_requested"
-    db.commit()
+    # Conditional transition: exactly one concurrent submission can win. A
+    # repeated submission never re-applies the decision or re-notifies anyone.
+    applied = db.execute(
+        update(Approval)
+        .where(Approval.id == approval.id, Approval.status == "pending")
+        .values(
+            status=new_status,
+            decided_at=now,
+            decided_by=user.id,
+            decided_by_name=user.name,
+            decision_note=payload.note,
+            modification_request=payload.modification_request,
+            updated_at=now,
+        )
+    )
+    if not applied.rowcount:
+        db.rollback()
+        db.refresh(approval)
+        if approval.decided_by == user.id:
+            return _out(db, approval, user)
+        raise HTTPException(
+            status_code=409,
+            detail=f"This approval is already '{approval.status}' and cannot be decided again.",
+        )
     db.refresh(approval)
 
-    notify(
-        db, user_id=inv.created_by if inv else None, org_id=inv.org_id if inv else None,
-        title=f"Approval {payload.decision} for {inv.incident_key if inv else approval.action_key}",
-        body=payload.note or "Your approval request received a decision.",
-        type="approval_decision",
-        link=f"/investigations/{approval.investigation_id}",
-    )
+    # The decision ends the approval pause; the workflow then moves on. For a
+    # rejection or a change request the next state is still "in progress",
+    # never "resolved".
+    if inv is not None and inv.lifecycle_status == "awaiting_approval":
+        record_transition(
+            db,
+            inv,
+            to_status="in_progress",
+            actor=user,
+            note=f"Approval {new_status.replace('_', ' ')} by {user.name}",
+            from_status="awaiting_approval",
+        )
+
+    # Durable notifications for the original requester and, when their
+    # intervention is required, the assigned responder. Both are written in the
+    # same transaction as the decision.
+    title, message = _APPROVAL_COPY[new_status]
+    reason = payload.modification_request or payload.note
+    body = message if not reason else f"{message}\n\nReason: {reason}"
+    recipients: list[str] = []
+    if inv is not None:
+        if inv.created_by:
+            recipients.append(inv.created_by)
+        if new_status != "approved" and inv.assigned_to:
+            recipients.append(inv.assigned_to)
+    for recipient_id in dict.fromkeys(recipients):
+        if recipient_id == user.id:
+            continue
+        recipient = db.get(User, recipient_id)
+        if recipient is None or not recipient.is_active:
+            continue
+        if inv is not None and recipient.org_id != inv.org_id:
+            continue
+        notify(
+            db,
+            user_id=recipient.id,
+            org_id=inv.org_id if inv else None,
+            title=title,
+            body=body,
+            type="approval_decision",
+            link=f"/investigations/{approval.investigation_id}",
+            approval_id=approval.id,
+            request_id=inv.incident_key if inv else None,
+            request_title=inv.title if inv else None,
+            decision=new_status,
+            actor_name=user.name,
+            decision_note=reason,
+            request_status=inv.lifecycle_status if inv else None,
+            dedupe_key=f"approval-decision:{approval.id}",
+        )
+
     audit(
         db, actor=user.email, actor_role=user.role, action=f"approval.{payload.decision}",
         resource_type="approval", resource_id=approval.id, org_id=inv.org_id if inv else None,
-        detail=f"{approval.action_type} on {approval.target} · risk={approval.risk}"
-               + (f" · note: {payload.note}" if payload.note else ""),
+        detail=f"{approval.action_type} on {approval.target} - risk={approval.risk}"
+               + (f" - note: {reason}" if reason else ""),
         ip=request.client.host if request.client else None,
         meta={"investigation_id": approval.investigation_id, "params_hash": approval.params_hash},
+        commit=False,
     )
+    db.commit()
+    db.refresh(approval)
 
     decision_payload = {
         "decision": payload.decision,
@@ -203,12 +342,13 @@ def approval_history(
     inv = db.get(Investigation, approval.investigation_id) if approval else None
     if approval is None or not can_access_investigation(user, inv):
         raise HTTPException(status_code=404, detail="Approval request not found")
-    rows = db.scalars(
+    rows = list(db.scalars(
         select(Approval)
         .where(Approval.investigation_id == approval.investigation_id)
         .order_by(Approval.requested_at.desc())
-    ).all()
-    return [_out(db, a, user) for a in rows]
+    ).all())
+    context = _ApprovalContext(db, rows)
+    return [_out(db, a, user, context) for a in rows]
 
 
 def _roles_for(risk: str) -> set[str]:

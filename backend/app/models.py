@@ -422,7 +422,12 @@ class StatusTransition(Base):
 
 class Notification(Base):
     __tablename__ = "notifications"
-    __table_args__ = (Index("ix_notification_user", "user_id", "created_at"),)
+    __table_args__ = (
+        Index("ix_notification_user", "user_id", "created_at"),
+        # One durable notification per recipient per business event. NULL
+        # dedupe keys are allowed to repeat, so pre-existing rows are unaffected.
+        UniqueConstraint("user_id", "dedupe_key", name="uq_notification_dedupe"),
+    )
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
     org_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
@@ -433,6 +438,16 @@ class Notification(Base):
     title: Mapped[str] = mapped_column(String(240))
     body: Mapped[str] = mapped_column(Text, default="")
     link: Mapped[str | None] = mapped_column(String(240), nullable=True)
+    # Approval-decision metadata, persisted so an offline recipient sees the
+    # same facts later. All values are copied from authorised records.
+    approval_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
+    request_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
+    request_title: Mapped[str | None] = mapped_column(String(240), nullable=True)
+    decision: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    actor_name: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    decision_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    request_status: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    dedupe_key: Mapped[str | None] = mapped_column(String(128), nullable=True)
     read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 

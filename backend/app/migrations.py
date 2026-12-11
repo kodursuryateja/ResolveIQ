@@ -51,6 +51,16 @@ _COLUMNS: dict[str, dict[str, str]] = {
         "allowed_roles": "TEXT DEFAULT '[]'",
     },
     "approvals": {"org_id": "VARCHAR(32)"},
+    "notifications": {
+        "approval_id": "VARCHAR(32)",
+        "request_id": "VARCHAR(32)",
+        "request_title": "VARCHAR(240)",
+        "decision": "VARCHAR(24)",
+        "actor_name": "VARCHAR(160)",
+        "decision_note": "TEXT",
+        "request_status": "VARCHAR(32)",
+        "dedupe_key": "VARCHAR(128)",
+    },
     "audit_logs": {"org_id": "VARCHAR(32)"},
     "evaluation_runs": {"org_id": "VARCHAR(32)"},
 }
@@ -143,6 +153,16 @@ def _backfill() -> None:
                     "WHERE org_id IS NULL"
                 )
             )
+        # Older builds copied the execution outcome onto the decision row. The
+        # decision is immutable and must stay "approved"; execution state is
+        # recorded on the execution row instead.
+        conn.execute(
+            text(
+                "UPDATE approvals SET status = 'approved' "
+                "WHERE decided_at IS NOT NULL "
+                "AND status IN ('executed', 'demo_only', 'unknown', 'failed')"
+            )
+        )
         kb_cols = {c["name"] for c in inspect(engine).get_columns("knowledge_documents")}
         if "visibility" in kb_cols:
             conn.execute(

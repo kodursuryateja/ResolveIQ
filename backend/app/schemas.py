@@ -275,6 +275,23 @@ class ApprovalOut(BaseModel):
     id: str
     investigation_id: str
     incident_key: str | None = None
+    # The business request identifier, title and immutable submission time.
+    request_id: str | None = None
+    request_title: str | None = None
+    request_status: str | None = None
+    request_priority: str | None = None
+    request_submitted_at: datetime | None = None
+    # The original requester, resolved from the persisted user account.
+    requester_id: str | None = None
+    requester_name: str | None = None
+    requester_email: str | None = None
+    requester_job_title: str | None = None
+    requester_org: str | None = None
+    # The responder assigned to the request; never conflated with the requester.
+    assigned_responder_name: str | None = None
+    proposed_action: str | None = None
+    approval_requested_at: datetime | None = None
+    notifications_sent: int = 0
     action_key: str
     action_type: str
     tool_name: str
@@ -502,6 +519,13 @@ class NotificationOut(BaseModel):
     title: str
     body: str
     link: str | None
+    approval_id: str | None = None
+    request_id: str | None = None
+    request_title: str | None = None
+    decision: str | None = None
+    actor_name: str | None = None
+    decision_note: str | None = None
+    request_status: str | None = None
     read_at: datetime | None
     created_at: datetime
 

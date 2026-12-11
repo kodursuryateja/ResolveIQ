@@ -1086,7 +1086,9 @@ def execute_node(state: AgentState) -> dict:
                 "detail": verification_detail,
                 "verified_at": datetime.now(timezone.utc).isoformat(),
             }
-            approval.status = "executed" if final_status == "succeeded" else final_status
+            # The approval decision is immutable: it stays "approved" so audit and
+            # history always show the human decision. The execution outcome lives
+            # on the ExecutionRecord and never overwrites the decision.
             inv.resolution_status = (
                 "mitigated_pending_business_verification" if verified else "unresolved"
             )

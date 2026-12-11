@@ -36,7 +36,6 @@ from ..models import (
     WorkflowEvent,
 )
 from ..schemas import (
-    ApprovalOut,
     AssignmentRequest,
     CancelResponse,
     ExecutionOut,
@@ -274,13 +273,11 @@ def get_timeline(
 
     approval_out = None
     if approval:
-        approval_out = ApprovalOut.model_validate(approval)
-        approval_out.incident_key = inv.incident_key
-        approval_out.can_decide = (
-            approval.status == "pending"
-            and user.role in {"admin", "approver", "responder"}
-            and inv.created_by != user.id
-        )
+        # Reuse the requester-aware serializer so the workspace shows the same
+        # original requester, request id and submission time as Approval Center.
+        from .approvals import _out as _approval_out
+
+        approval_out = _approval_out(db, approval, user)
 
     return TimelineResponse(
         investigation=_to_detail(db, inv),
