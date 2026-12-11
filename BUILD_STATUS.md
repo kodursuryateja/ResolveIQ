@@ -135,7 +135,7 @@ explanatory READMEs instead of fabricated images.
 
 | Component | Status | Notes |
 |---|---|---|
-| FastAPI API (72 endpoints) | Complete | Version 6.0.0 |
+| FastAPI API (69 operations, 61 paths) | Complete | Version 6.0.0; measured from `/api/openapi.json` |
 | LangGraph workflow | Complete | Unique per-investigation checkpoints; resume/interrupt |
 | Gemini integration | Complete | Primary + fallback; labelled degradation |
 | Human approval | Complete | Risk matrix, separation of duties, hash, idempotency |
@@ -144,10 +144,10 @@ explanatory READMEs instead of fabricated images.
 | Multi-tenant RBAC | Complete | 5 roles, server-side scoping |
 | Evaluation lab | Complete | 6-case dataset, persisted metrics, null when undefined |
 | Audit and notifications | Complete | CSV export, in-app inbox |
-| Alembic migrations | Complete | `0001` -> `0002` -> `0003` |
+| Alembic migrations | Complete | `0001` -> `0002` -> `0003` -> `0004` -> `0005` |
 | Backup/restore | Complete | Shell + PowerShell; drill executed |
 | Docker image | Complete | Reproducible BuildKit build |
-| CI workflow | Verified | Run `48717553660` on `8ffefa3`: backend, frontend and deterministic E2E all succeeded |
+| CI workflow | Verified | Run `48731602022` on `0024262`: backend, frontend and deterministic E2E all succeeded |
 | Public deployment | Not authorised | No hosting credentials; local stack is the deliverable |
 
 ## Notable fixes in this phase

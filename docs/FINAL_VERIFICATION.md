@@ -249,6 +249,17 @@ which completed with conclusion **success**:
 | Frontend checks (tsc, Vitest, production build) | success |
 | End-to-end (deterministic, no paid model calls) | success |
 
+The Phase 6 approval-and-notification work was then tested on commit `0024262`
+by run **48731602022**
+(<https://github.com/kodursuryateja/ResolveIQ/actions/runs/48731602022>),
+which also completed with conclusion **success**:
+
+| Job | Result |
+|---|---|
+| Backend tests | success |
+| Frontend checks (tsc, Vitest, production build) | success |
+| End-to-end (deterministic, no paid model calls) | success |
+
 ## 10. Requirement classification
 
 | Requirement | Status | Evidence |
