@@ -19,6 +19,30 @@ recommendation as an executed or verified fix unless the backend can prove it.
 
 ---
 
+## Release 6.0.0 — reference-aligned interface
+
+The final phase aligns the product with the supplied design reference: a centred
+Cloud White card floating over a Deep Storm network field, with Steel Blue
+signal lines and Pale Sky detail. The five-swatch palette is implemented as the
+application's design tokens, so the whole product (navigation, cards, status
+colours and forms) remains coherent with the new sign-in experience.
+
+| Evidence | Result |
+|---|---|
+| **Sign-in** | Centred card, "Welcome back", dark navy action, "Secure enterprise workspace" footer |
+| **Palette** | Deep Storm `#1E293B`, Storm Gray `#344054`, Steel Blue `#7EA5C7`, Pale Sky `#DCEAF7`, Cloud White `#F8FAFC` |
+| **Responsive** | Desktop and 390 px mobile layouts verified; registration and demo accounts remain fully usable |
+| **Frontend** | TypeScript + Vite build passed; **15 Vitest tests passed** (4 files, incl. the login screen) |
+| **Backend / E2E** | **70 backend tests** and **4 Playwright journeys** still pass |
+| **UI evidence** | 8 Phase 6 screenshots in [`docs/screenshots/phase-6/`](docs/screenshots/phase-6/) |
+| **Release** | Application/API version **6.0.0**, shell footer **v6.0** |
+
+Full evidence: [`docs/FINAL_VERIFICATION.md`](docs/FINAL_VERIFICATION.md) and
+[`BUILD_STATUS.md`](BUILD_STATUS.md). The current stack runs at
+<http://127.0.0.1:8002>.
+
+---
+
 ## Release 5.0.0 — verified end to end
 
 The final phase was a live, adversarial audit of the whole product, not a demo
@@ -307,7 +331,7 @@ non-sensitive runtime values.
 cd backend
 python -m pytest tests -q
 
-# Frontend unit/component — 13 tests, then a production build
+# Frontend unit/component - 15 tests, then a production build
 cd frontend
 npm test
 npm run build
@@ -350,16 +374,18 @@ stores every run. Metrics are computed from actual persisted output:
 
 | Sign in | Administrator dashboard |
 |---|---|
-| ![Minimal sign-in](docs/screenshots/phase-5/01-login.jpeg) | ![Admin dashboard](docs/screenshots/phase-5/03-dashboard-admin.jpeg) |
+| ![Reference-aligned sign-in](docs/screenshots/phase-6/01-login.jpeg) | ![Admin dashboard](docs/screenshots/phase-6/04-dashboard-admin.jpeg) |
 
 | Live investigation, completed and verified | Approval and execution record |
 |---|---|
 | ![Live investigation](docs/screenshots/phase-5/10-investigation-overview.jpeg) | ![Approval centre](docs/screenshots/phase-5/14-approval-centre.jpeg) |
 
-The full set is in [`docs/screenshots/phase-5/`](docs/screenshots/phase-5/)
-(25 screens). Historical phases are preserved in `phase-2/` and `phase-3/`;
-`phase-1/` and `phase-4/` contain an honest note because no screenshots were
-captured or recoverable for those phases.
+The final set is in [`docs/screenshots/phase-6/`](docs/screenshots/phase-6/)
+(8 screens, including mobile and registration). Phase 5 remains in
+[`docs/screenshots/phase-5/`](docs/screenshots/phase-5/) (25 screens). Historical
+phases are preserved in `phase-2/` and `phase-3/`; `phase-1/` and `phase-4/`
+contain an honest note because no screenshots were captured or recoverable for
+those phases.
 
 ---
 

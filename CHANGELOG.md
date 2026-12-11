@@ -6,6 +6,43 @@ semantic versioning for application releases.
 
 ---
 
+## [6.0.0] – 2026-12-11 – Phase 6: reference-aligned authentication experience
+
+### Added
+
+- A centred Cloud White sign-in card over a generated Deep Storm network field,
+  matching the supplied design reference: brand mark, "Welcome back", labelled
+  email/password fields, dark navy action and "Secure enterprise workspace"
+  footer.
+- `frontend/public/assets/login-background.svg`: an accessible, decorative
+  constellation background using Steel Blue and Pale Sky signals.
+- `frontend/src/pages/Login.test.tsx`: two component tests covering the new
+  entry point and the demonstration-account disclosure.
+- `frontend/scripts/capture-phase6.mjs` and 8 Phase 6 screenshots (desktop,
+  registration, demo accounts and 390 px mobile).
+
+### Changed
+
+- The sign-in surface now uses the five reference swatches as its visual system:
+  Deep Storm `#1E293B`, Storm Gray `#344054`, Steel Blue `#7EA5C7`,
+  Pale Sky `#DCEAF7` and Cloud White `#F8FAFC`.
+- Email/password fields gained mail and lock affordances; the primary button is
+  taller and Deep Storm, with a visible arrow.
+- Registration, role-request guidance, demo-account preselection and tenant
+  security copy were re-laid out inside the reference card without removing any
+  control.
+- API and UI version advanced to **6.0.0** / **v6.0**.
+
+### Verified
+
+- Backend **70 passed**; frontend **15 passed** in 4 files; production build
+  passed; Playwright **4 passed**.
+- Desktop (1440 x 900) and mobile (390 x 844) sign-in/register layouts captured
+  and reviewed.
+- The running container is healthy on port 8002 with version 6.0.0.
+
+---
+
 ## [5.0.0] – 2026-12-11 – Phase 5: final integration and production verification
 
 ### Added

@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="240" viewBox="0 0 960 240" fill="none" role="img" aria-label="ResolveIQ reference palette: Deep Storm, Storm Gray, Steel Blue, Pale Sky, Cloud White">
+  <rect width="960" height="240" rx="18" fill="#F8FAFC"/>
+  <g font-family="Inter, Segoe UI, Arial, sans-serif">
+    <g transform="translate(36 36)">
+      <rect width="160" height="130" rx="12" fill="#1E293B"/>
+      <text x="0" y="158" fill="#344054" font-size="14" font-weight="600">Deep Storm</text>
+      <text x="0" y="178" fill="#64748B" font-size="12" font-family="JetBrains Mono, Consolas, monospace">#1E293B</text>
+    </g>
+    <g transform="translate(220 36)">
+      <rect width="160" height="130" rx="12" fill="#344054"/>
+      <text x="0" y="158" fill="#344054" font-size="14" font-weight="600">Storm Gray</text>
+      <text x="0" y="178" fill="#64748B" font-size="12" font-family="JetBrains Mono, Consolas, monospace">#344054</text>
+    </g>
+    <g transform="translate(404 36)">
+      <rect width="160" height="130" rx="12" fill="#7EA5C7"/>
+      <text x="0" y="158" fill="#344054" font-size="14" font-weight="600">Steel Blue</text>
+      <text x="0" y="178" fill="#64748B" font-size="12" font-family="JetBrains Mono, Consolas, monospace">#7EA5C7</text>
+    </g>
+    <g transform="translate(588 36)">
+      <rect width="160" height="130" rx="12" fill="#DCEAF7"/>
+      <text x="0" y="158" fill="#344054" font-size="14" font-weight="600">Pale Sky</text>
+      <text x="0" y="178" fill="#64748B" font-size="12" font-family="JetBrains Mono, Consolas, monospace">#DCEAF7</text>
+    </g>
+    <g transform="translate(772 36)">
+      <rect width="152" height="130" rx="12" fill="#F8FAFC" stroke="#DCEAF7" stroke-width="2"/>
+      <text x="0" y="158" fill="#344054" font-size="14" font-weight="600">Cloud White</text>
+      <text x="0" y="178" fill="#64748B" font-size="12" font-family="JetBrains Mono, Consolas, monospace">#F8FAFC</text>
+    </g>
+  </g>
+</svg>

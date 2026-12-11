@@ -1,20 +1,29 @@
 # Application verification
 
 **Verified:** 2026-12-11
-**Build:** ResolveIQ 5.0.0 — Phase 5 (final integration and production verification)
+**Build:** ResolveIQ 6.0.0 — Phase 6 (reference-aligned authentication experience)
 **Reviewer:** implementation agent, against the running application
 
 This file records what was actually executed, on which build, and what was
 observed. Where something could not be verified it is listed under
 "Not verified" instead of being implied.
 
-> **Phase 5 supersedes the Phase 4 counts below.** The final release added the
+> **Phase 6 supersedes the Phase 5 visual layer.** The sign-in surface now follows
+> the supplied reference: a centred Cloud White card over a Deep Storm network
+> field, with the five-swatch palette. Authentication, registration, demo
+> accounts and every workflow remain functional. Phase 6 adds a login component
+> test, bringing the frontend suite to **15 passed**; the backend remains at
+> **70 passed** and Playwright at **4 passed**. Screenshots:
+> [`docs/screenshots/phase-6/`](docs/screenshots/phase-6/).
+>
+> **Phase 5 architecture and data evidence still stands.** The final integration
+> phase added the
 > Alembic migration path, fixed two live defects (shared checkpoint threads and
 > a truncated resolution-status column), completed a full live investigation,
 > produced a reproducible Docker build, executed a backup/restore drill and
 > captured the final screenshots. The authoritative Phase 5 evidence is in
 > [docs/FINAL_VERIFICATION.md](docs/FINAL_VERIFICATION.md). Headline results:
-> backend **70 passed**, frontend **13 passed** plus a clean build, Playwright
+> backend **70 passed**, frontend **15 passed** plus a clean build, Playwright
 > **4 passed**, live `INC-2026-0008` `completed` / `resolved_verified` with zero
 > degraded events, and `alembic check` clean on fresh, legacy and production
 > databases.
@@ -26,7 +35,7 @@ observed. Where something could not be verified it is listed under
 | Item | Value |
 |---|---|
 | Host | Windows, PowerShell |
-| Backend | FastAPI on Python 3.13, app version `5.0.0` |
+| Backend | FastAPI on Python 3.13, app version `6.0.0` |
 | Frontend | React 18 + TypeScript + Vite, production build |
 | Database | PostgreSQL 16 (Docker Compose); SQLite for unit/E2E fixtures |
 | Container | `resolveiq:local`, non-root uid 10001, host port **8002** → container 8000 |
@@ -42,10 +51,10 @@ were not touched. ResolveIQ was exercised through `http://127.0.0.1:8002`.
 
 | Suite | Command | Result |
 |---|---|---|
-| Backend | `backend/.venv/Scripts/python.exe -m pytest tests -q` | **70 passed** (36.96 s cold, 16.38 s warm; Phase 5) |
-| Frontend unit/component | `npm run test -- --run` | **13 passed** (3 files) |
+| Backend | `backend/.venv/Scripts/python.exe -m pytest tests -q` | **70 passed** (21.14 s; Phase 6 run) |
+| Frontend unit/component | `npm run test -- --run` | **15 passed** (4 files; includes `Login.test.tsx`) |
 | Type check | `npx tsc --noEmit` | **clean** (via `npm run build`) |
-| Production build | `npm run build` | **passed** (9.77 s) |
+| Production build | `npm run build` | **passed** (6.08 s) |
 | End-to-end | `npx playwright test` | **4 passed** (21.7 s, deterministic test instance) |
 
 ### What the backend suite covers
@@ -185,36 +194,38 @@ record exists in another tenant.
 
 ## 5. Visual review
 
-Captured from the running application on 2026-12-10 and stored in
-`docs/screenshots/`:
+### Phase 6 — reference-aligned authentication
+
+Captured from the running application on 2026-12-11 and stored in
+`docs/screenshots/phase-6/`:
 
 | Screenshot | What it verifies |
 |---|---|
-| `login.jpeg` | Minimal full-screen login: text-free local abstract background, centred form, no promotion panel, no pre-filled credentials. |
-| `demo-accounts.jpeg` | Labelled demonstration chooser: two tenants, all seven demo users with role chips, join codes, explicit "demo" badge. |
-| `register.jpeg` | Self-registration form: organisation selection, role explanation, and the server-side rule that sign-up only creates a business user. |
-| `dashboard-admin.jpeg` | Organisation control room: member count, tenant-only activity, role distribution, plan seats, honest live/demo indicators. |
-| `dashboard-responder.jpeg` | Responder command centre: unassigned queue, my work, pending approvals, lifecycle distribution. |
-| `dashboard-approver.jpeg` | Approval desk: pending decisions, risk ceilings, immutable recent decisions. |
-| `dashboard-customer.jpeg` | Customer workspace: own requests only, lifecycle explainer, in-app updates, read-only plan. |
-| `dashboard-vendor.jpeg` | Vendor portal: assigned-only work, collaboration rules, no approval authority, demonstration-vendor label. |
-| `job-title-dropdown.jpeg` | Phase 3 grouped, searchable job-title combobox: visible group headings, role badges and keyboard focus. |
-| `admin-role-requests.jpeg` | Phase 3 role-request queue: Software Engineer requests IT Responder while the assigned role remains Business user. |
-| `profile-role-pending.jpeg` | Phase 3 member profile: pending-request banner, role preview, verification requirement and unchanged permissions. |
+| `01-login.jpeg` | Centred Cloud White card on a Deep Storm network field; "Welcome back"; Steel Blue focus states; dark navy sign-in action; "Secure enterprise workspace" footer. |
+| `02-login-demo-accounts.jpeg` | The demonstration-account disclosure still works, is clearly labelled `demo`, and lists both tenants without pre-filling the form. |
+| `03-register.jpeg` | Business-account registration preserves organisation, job-title and role-request guidance inside the new card. |
+| `04-dashboard-admin.jpeg` | The existing control room remains coherent with the reference palette (dark navigation, Cloud White surfaces, Steel Blue emphasis). |
+| `05-dashboard-responder.jpeg` | Responder navigation and operational queues are unchanged and readable. |
+| `06-approval-desk.jpeg` | Approval desk still exposes the human decision surface and risk information. |
+| `07-login-mobile.jpeg` | 390 × 844 sign-in layout: card, inputs, action, secure footer and demo disclosure all remain usable. |
+| `08-register-mobile.jpeg` | 390 × 844 registration layout: the longer form scrolls without clipping controls. |
 
 Observations from the review:
 
-- Typography, spacing and the Storm Gray / Pale Sky tokens are consistent across
-  all five dashboards; status badges use the same colours as Phase 1.
-- Each dashboard is visibly different in metrics, copy, nav and quick actions —
-  this is not the same page with a hidden button.
-- Loading states render skeletons rather than empty data; empty states explain
-  what will appear and why.
-- The login page contains no left-hand promotional panel and uses only local
-  assets (`frontend/public/assets/login-background.svg`).
-- The job-title control is visibly a separate field from the account role: the
-  pending screen shows the requested role and the current role side by side, so
-  the UI never implies that choosing a title granted access.
+- The five reference swatches are the actual design tokens: Deep Storm `#1E293B`,
+  Storm Gray `#344054`, Steel Blue `#7EA5C7`, Pale Sky `#DCEAF7`, Cloud White
+  `#F8FAFC`.
+- The card is the only raised white surface on the sign-in screen; the network
+  artwork is decorative (`aria-hidden`, local SVG) and carries no product data.
+- Every control remains reachable by keyboard; the tabs expose `role="tab"` and
+  `aria-selected`, and the password visibility button has an explicit label.
+- The login screen contains no promotional panel, no placeholder page and no
+  pre-filled credentials; the demo chooser is an explicit click.
+- The job-title control remains visibly separate from the account role: the
+  pending screen shows the requested role and the current role side by side.
+
+Phase 5 visual evidence remains in `docs/screenshots/phase-5/` for historical
+comparison and is not overwritten.
 
 ---
 
@@ -222,7 +233,7 @@ Observations from the review:
 
 - The stack (`defaultproject-app-1` + `defaultproject-db-1`) is **healthy** on
   host port **8002**; `/api/health` returns
-  `{"status":"ok","version":"5.0.0","database":"ok","llm_configured":true,"knowledge_backend":"chroma","active_workflows":0,"max_concurrent_workflows":4}`.
+  `{"status":"ok","version":"6.0.0","database":"ok","llm_configured":true,"knowledge_backend":"chroma","active_workflows":0,"max_concurrent_workflows":4}`.
 - Container environment uses `LLM_MODEL=gemini-3.5-flash` and
   `LLM_FALLBACK_MODEL=gemini-3.5-flash-lite`; the API key is injected from the
   ignored `backend/.env` through Compose's `--env-file` and is never printed.
@@ -247,6 +258,17 @@ and passed health, readiness, SPA (`GET /` 200) and login checks. It also
 reported `resolution_status` length 64 and imported the repair module. The image
 was then promoted to the running stack on port 8002. Two consecutive clean
 builds succeeded (the `buildcheck` image and the final 5.0.0 image).
+
+### Phase 6 rebuild
+
+The 6.0.0 image was rebuilt from the Phase 6 tree
+(`docker buildx build --progress=plain --load -t resolveiq:local .`, exit 0;
+image `sha256:8ff72b06a8ae`, 945 MB) and `defaultproject-app-1` was recreated
+from it. Observed on <http://127.0.0.1:8002>: `/api/health` reports version
+`6.0.0`; `/api/ready` reports database, knowledge index, LLM and 7 tools;
+`GET /` and `GET /login` return 200 with the rebuilt SPA bundle; the local
+`/assets/login-background.svg` returns 200; and API sign-in as
+`admin@resolveiq.demo` succeeds with role `admin`.
 
 ---
 

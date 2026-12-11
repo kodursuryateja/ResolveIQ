@@ -11,9 +11,16 @@ the five product roles.
 
 ## 1. Sign in
 
-1. Open the URL above.
-2. Enter a work email and password.
+1. Open the URL above. The sign-in screen is a centred Cloud White card over a
+   Deep Storm network field, with the product palette in the fields, focus rings
+   and primary action.
+2. Enter a work email and password. Use the eye control to reveal the password
+   if needed.
 3. The app routes you to the dashboard for your role.
+
+To browse the seeded users, expand **Explore demonstration accounts** below the
+card. Selecting a row fills that user's credentials; it never signs you in
+automatically.
 
 New organisations can register a **business account** with a join code. Public
 registration always creates a customer account; it cannot grant an

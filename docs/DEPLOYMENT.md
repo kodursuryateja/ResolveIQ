@@ -78,7 +78,7 @@ curl http://127.0.0.1:8002/api/ready
 Expected health shape:
 
 ```json
-{"status":"ok","version":"5.0.0","database":"ok","llm_configured":true,
+{"status":"ok","version":"6.0.0","database":"ok","llm_configured":true,
  "knowledge_backend":"chroma","active_workflows":0,"max_concurrent_workflows":4}
 ```
 

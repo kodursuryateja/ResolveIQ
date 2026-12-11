@@ -1,6 +1,6 @@
 # Build status
 
-**Release:** 5.0.0
+**Release:** 6.0.0
 **Date:** 2026-12-11
 **Branch:** `main`
 **Status:** complete for the authorised scope; running and verified locally on
@@ -10,7 +10,14 @@ host port `8002`.
 
 ## Summary
 
-Phase 5 is the final integration and verification phase. It added an
+Phase 6 implements the supplied interface reference. The sign-in surface is now
+a centred Cloud White card over a Deep Storm network field, using the exact
+five-swatch palette (Deep Storm `#1E293B`, Storm Gray `#344054`, Steel Blue
+`#7EA5C7`, Pale Sky `#DCEAF7`, Cloud White `#F8FAFC`). Registration, demo-account
+access and every existing workflow remain intact; the change is visual, and the
+release version is **6.0.0**.
+
+Phase 5 was the final integration and verification phase. It added an
 authoritative Alembic migration path, repaired a cross-investigation checkpoint
 defect found by the live audit, fixed a column-width failure that could leave an
 execution record stuck in `running`, produced a reproducible Docker build, ran a
@@ -29,8 +36,8 @@ provided or authorised.
 | Suite | Command | Result |
 |---|---|---|
 | Backend | `python -m pytest tests -q` | **70 passed**, 3 warnings, 36.96 s cold (16.38 s warm) |
-| Frontend build | `npm run build` | TypeScript + Vite passed, 9.77 s |
-| Frontend unit | `npm run test` | **13 passed** in 3 files, 13.84 s |
+| Frontend build | `npm run build` | TypeScript + Vite passed, 6.08 s |
+| Frontend unit | `npm run test` | **15 passed** in 4 files, 6.39 s |
 | End-to-end | `npx playwright test` (deterministic server) | **4 passed**, 21.7 s |
 
 Backend coverage includes auth/RBAC, tenancy isolation, lifecycle, RAG,
@@ -79,12 +86,12 @@ existing tables. Revision `0003` widens `resolution_status` to 64 characters.
 
 | Check | Result |
 |---|---|
-| Reproducible build | `docker buildx build --progress=plain --load -t resolveiq:local .` exit 0 |
-| Image | 945 MB, non-root uid 10001, Python 3.13 slim + built SPA |
-| Container | `defaultproject-app-1`, healthy, `0.0.0.0:8002->8000/tcp` |
-| Health | `{"status":"ok","version":"5.0.0",...}` |
+| Reproducible build | `docker buildx build --progress=plain --load -t resolveiq:local .` exit 0 (Phase 6 rebuild on the release tree) |
+| Image | 945 MB, non-root uid 10001, Python 3.13 slim + built SPA, `sha256:8ff72b06a8ae` |
+| Container | `defaultproject-app-1`, healthy, `0.0.0.0:8002->8000/tcp`, recreated from the 6.0.0 image |
+| Health | `{"status":"ok","version":"6.0.0",...}` |
 | Readiness | database ok, knowledge index ok, LLM configured, 7 tools |
-| SPA | `GET /` returns 200 |
+| SPA | `GET /` and `GET /login` return 200; `assets/login-background.svg` returns 200 |
 | Login | `admin@resolveiq.demo` succeeds inside the built image |
 
 ### Backup and restore drill
@@ -97,16 +104,34 @@ intact. The drill container was removed; production was untouched.
 
 ### Visual evidence
 
-25 screenshots in `docs/screenshots/phase-5/`, captured by
-`frontend/scripts/capture-phase5.mjs` from the running 5.0.0 application.
-Historical Phase 2 and Phase 3 screenshots are preserved in their phase folders.
-Phase 1 and Phase 4 have explanatory READMEs instead of fabricated images.
+Phase 6: 8 screenshots in `docs/screenshots/phase-6/`, captured by
+`frontend/scripts/capture-phase6.mjs` against a running build. They cover the
+sign-in card, expanded demonstration accounts, registration, administrator and
+responder dashboards, the approval desk, and 390 px mobile views.
+
+Phase 5: 25 screenshots in `docs/screenshots/phase-5/`, captured by
+`frontend/scripts/capture-phase5.mjs`. Historical Phase 2 and Phase 3
+screenshots are preserved in their phase folders. Phase 1 and Phase 4 have
+explanatory READMEs instead of fabricated images.
+
+### Phase 6 interface details
+
+- The sign-in card is centred at 420 px, with a 26 px radius and a deep shadow,
+  over a generated SVG network field (`frontend/public/assets/login-background.svg`).
+- Inputs use Cloud White surfaces, Pale Sky borders and Steel Blue focus rings;
+  the primary action is Deep Storm with a white label.
+- The five reference swatches are already the canonical Tailwind tokens
+  (`storm.deep`, `storm.DEFAULT`, `steel.DEFAULT`, `sky.pale`, `cloud`).
+- `frontend/src/pages/Login.test.tsx` asserts the heading, labels, tabs, secure
+  footer, demo-account disclosure and credential fill.
+- Mobile layout verified at 390 x 844; no control is hidden or disabled by the
+  redesign.
 
 ## Component status
 
 | Component | Status | Notes |
 |---|---|---|
-| FastAPI API (72 endpoints) | Complete | Version 5.0.0 |
+| FastAPI API (72 endpoints) | Complete | Version 6.0.0 |
 | LangGraph workflow | Complete | Unique per-investigation checkpoints; resume/interrupt |
 | Gemini integration | Complete | Primary + fallback; labelled degradation |
 | Human approval | Complete | Risk matrix, separation of duties, hash, idempotency |

@@ -1,59 +1,116 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000" fill="none" role="img" aria-label="Abstract background">
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000" fill="none" role="img" aria-label="Abstract secure network background">
   <defs>
     <linearGradient id="base" x1="0" y1="0" x2="1600" y2="1000" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#F8FAFC"/>
-      <stop offset="0.55" stop-color="#EDF4FC"/>
-      <stop offset="1" stop-color="#DCEAF7"/>
+      <stop stop-color="#16202E"/>
+      <stop offset="0.52" stop-color="#1E293B"/>
+      <stop offset="1" stop-color="#24344D"/>
     </linearGradient>
-    <radialGradient id="glowA" cx="0.22" cy="0.18" r="0.62">
-      <stop stop-color="#7EA5C7" stop-opacity="0.34"/>
+    <radialGradient id="glowA" cx="0.18" cy="0.16" r="0.62">
+      <stop stop-color="#7EA5C7" stop-opacity="0.30"/>
       <stop offset="1" stop-color="#7EA5C7" stop-opacity="0"/>
     </radialGradient>
-    <radialGradient id="glowB" cx="0.82" cy="0.84" r="0.58">
-      <stop stop-color="#5E88AC" stop-opacity="0.28"/>
+    <radialGradient id="glowB" cx="0.84" cy="0.86" r="0.58">
+      <stop stop-color="#5E88AC" stop-opacity="0.26"/>
       <stop offset="1" stop-color="#5E88AC" stop-opacity="0"/>
     </radialGradient>
+    <radialGradient id="glowC" cx="0.5" cy="0.5" r="0.5">
+      <stop stop-color="#DCEAF7" stop-opacity="0.10"/>
+      <stop offset="1" stop-color="#DCEAF7" stop-opacity="0"/>
+    </radialGradient>
     <linearGradient id="line" x1="0" y1="0" x2="1600" y2="1000" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#344054" stop-opacity="0.10"/>
-      <stop offset="1" stop-color="#344054" stop-opacity="0.03"/>
+      <stop stop-color="#DCEAF7" stop-opacity="0.42"/>
+      <stop offset="0.55" stop-color="#7EA5C7" stop-opacity="0.30"/>
+      <stop offset="1" stop-color="#5E88AC" stop-opacity="0.18"/>
     </linearGradient>
+    <filter id="softGlow" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="6" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
   </defs>
 
   <rect width="1600" height="1000" fill="url(#base)"/>
   <rect width="1600" height="1000" fill="url(#glowA)"/>
   <rect width="1600" height="1000" fill="url(#glowB)"/>
+  <rect width="1600" height="1000" fill="url(#glowC)"/>
 
-  <g opacity="0.55" stroke="url(#line)">
-    <path d="M0 170H1600"/>
-    <path d="M0 340H1600"/>
-    <path d="M0 510H1600"/>
-    <path d="M0 680H1600"/>
-    <path d="M0 850H1600"/>
-    <path d="M160 0V1000"/>
-    <path d="M480 0V1000"/>
-    <path d="M800 0V1000"/>
-    <path d="M1120 0V1000"/>
-    <path d="M1440 0V1000"/>
+  <!-- Fine constellation mesh -->
+  <g opacity="0.34" stroke="url(#line)" stroke-width="1">
+    <path d="M120 180 L244 138 L322 262 L182 358 L78 482 L262 522 L402 420 L432 302 L322 262"/>
+    <path d="M244 138 L432 302 L560 216 L690 128 L828 206 L948 126 L1042 234 L972 348 L828 206"/>
+    <path d="M1042 234 L1188 174 L1316 244 L1424 180 L1518 296 L1432 408 L1322 356 L1188 468 L1216 596 L1342 566 L1494 486"/>
+    <path d="M1188 174 L1322 356 L1128 402 L972 348 L862 456 L948 576 L1092 612 L1216 596"/>
+    <path d="M78 482 L214 604 L342 694 L346 812 L486 742 L612 856 L472 944 L624 1006"/>
+    <path d="M214 604 L402 420 L560 520 L690 470 L862 456"/>
+    <path d="M560 520 L612 686 L748 726 L788 862 L924 918 L1032 832 L1092 612"/>
+    <path d="M1316 244 L1424 108 L1432 408 L1560 462 L1518 296"/>
+    <path d="M244 138 L360 52 L560 216 L690 128 L788 44"/>
+    <path d="M1316 244 L1206 84 L1042 234"/>
   </g>
 
+  <!-- Prominent nodes -->
+  <g fill="#DCEAF7">
+    <circle cx="244" cy="138" r="4.5" opacity="0.92"/>
+    <circle cx="432" cy="302" r="3.6" opacity="0.82"/>
+    <circle cx="690" cy="128" r="4.2" opacity="0.9"/>
+    <circle cx="828" cy="206" r="3.4" opacity="0.78"/>
+    <circle cx="1042" cy="234" r="4.4" opacity="0.88"/>
+    <circle cx="1316" cy="244" r="4.8" opacity="0.92"/>
+    <circle cx="1424" cy="180" r="3.2" opacity="0.72"/>
+    <circle cx="1216" cy="596" r="4.2" opacity="0.84"/>
+    <circle cx="1092" cy="612" r="3.4" opacity="0.72"/>
+    <circle cx="862" cy="456" r="3.6" opacity="0.76"/>
+    <circle cx="612" cy="856" r="4.4" opacity="0.82"/>
+    <circle cx="486" cy="742" r="3.4" opacity="0.72"/>
+    <circle cx="342" cy="694" r="3.8" opacity="0.76"/>
+    <circle cx="214" cy="604" r="3.4" opacity="0.7"/>
+  </g>
+
+  <!-- Glowing hubs -->
+  <g filter="url(#softGlow)">
+    <circle cx="1316" cy="244" r="7" fill="#7EA5C7" opacity="0.9"/>
+    <circle cx="244" cy="138" r="6" fill="#7EA5C7" opacity="0.8"/>
+    <circle cx="612" cy="856" r="6.5" fill="#7EA5C7" opacity="0.72"/>
+    <circle cx="862" cy="456" r="5.5" fill="#DCEAF7" opacity="0.78"/>
+  </g>
+
+  <!-- Scientific rings -->
   <g opacity="0.5">
-    <circle cx="1290" cy="196" r="192" stroke="#7EA5C7" stroke-opacity="0.30"/>
-    <circle cx="1290" cy="196" r="128" stroke="#7EA5C7" stroke-opacity="0.22"/>
-    <circle cx="1290" cy="196" r="64" stroke="#5E88AC" stroke-opacity="0.18"/>
+    <circle cx="1316" cy="244" r="126" stroke="#7EA5C7" stroke-opacity="0.28"/>
+    <circle cx="1316" cy="244" r="82" stroke="#7EA5C7" stroke-opacity="0.20"/>
+    <circle cx="1316" cy="244" r="42" stroke="#DCEAF7" stroke-opacity="0.16"/>
+    <circle cx="244" cy="138" r="104" stroke="#7EA5C7" stroke-opacity="0.22"/>
+    <circle cx="244" cy="138" r="58" stroke="#DCEAF7" stroke-opacity="0.14"/>
   </g>
 
-  <g opacity="0.4">
-    <path d="M-80 760C240 612 424 860 748 726C1032 610 1180 780 1680 596" stroke="#7EA5C7" stroke-opacity="0.42" stroke-width="1.5"/>
-    <path d="M-80 836C240 688 424 936 748 802C1032 686 1180 856 1680 672" stroke="#5E88AC" stroke-opacity="0.28" stroke-width="1.5"/>
-    <path d="M-80 912C240 764 424 1012 748 878C1032 762 1180 932 1680 748" stroke="#344054" stroke-opacity="0.12" stroke-width="1.5"/>
+  <!-- Edge constellation detail -->
+  <g fill="#7EA5C7" opacity="0.5">
+    <circle cx="78" cy="482" r="2.4"/>
+    <circle cx="402" cy="420" r="2.2"/>
+    <circle cx="560" cy="216" r="2.4"/>
+    <circle cx="972" cy="348" r="2.2"/>
+    <circle cx="1188" cy="174" r="2.6"/>
+    <circle cx="1494" cy="486" r="2.2"/>
+    <circle cx="1092" cy="612" r="2.4"/>
+    <circle cx="748" cy="726" r="2.2"/>
+    <circle cx="1032" cy="832" r="2.4"/>
+    <circle cx="360" cy="52" r="2.0"/>
   </g>
 
-  <g opacity="0.34" fill="#344054">
-    <circle cx="320" cy="228" r="2.6"/>
-    <circle cx="520" cy="132" r="2.2"/>
-    <circle cx="678" cy="252" r="1.8"/>
-    <circle cx="1040" cy="704" r="2.4"/>
-    <circle cx="1184" cy="606" r="1.8"/>
-    <circle cx="1462" cy="486" r="2.2"/>
+  <!-- Quiet grid texture -->
+  <g opacity="0.16" stroke="#7EA5C7">
+    <path d="M0 200H1600"/>
+    <path d="M0 400H1600"/>
+    <path d="M0 600H1600"/>
+    <path d="M0 800H1600"/>
+    <path d="M200 0V1000"/>
+    <path d="M400 0V1000"/>
+    <path d="M600 0V1000"/>
+    <path d="M800 0V1000"/>
+    <path d="M1000 0V1000"/>
+    <path d="M1200 0V1000"/>
+    <path d="M1400 0V1000"/>
   </g>
 </svg>

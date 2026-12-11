@@ -7,7 +7,7 @@ compiled SPA on the same origin and interactive OpenAPI at `/api/docs`
 - Base URL (host): `http://127.0.0.1:8002/api`
 - Content type: `application/json` (report downloads may return Markdown)
 - Auth: `Authorization: Bearer <access_token>`
-- Version: `5.0.0`
+- Version: `6.0.0`
 
 All data is scoped to the authenticated user's organisation. Cross-tenant reads
 return `404`, not `403`, so resource existence is not leaked.

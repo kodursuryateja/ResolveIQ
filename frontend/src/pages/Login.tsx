@@ -9,6 +9,8 @@ import {
   Eye,
   EyeOff,
   KeyRound,
+  LockKeyhole,
+  Mail,
   ShieldCheck,
   Sparkles,
   UserPlus,
@@ -122,9 +124,11 @@ export function LoginPage() {
     }
   };
 
+  const fieldClass = "h-11 rounded-lg border-border/90 bg-white pl-10 text-[13.5px] shadow-sm";
+
   return (
     <div
-      className="relative flex min-h-screen flex-col items-center justify-center px-4 py-10"
+      className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-storm-deep px-4 py-10"
       style={{
         backgroundImage: "url('/assets/login-background.svg')",
         backgroundSize: "cover",
@@ -132,182 +136,236 @@ export function LoginPage() {
         backgroundRepeat: "no-repeat",
       }}
     >
-      <div className="absolute inset-0 bg-white/55 backdrop-blur-[1px]" aria-hidden />
+      <div
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(120%_110%_at_50%_0%,rgba(30,41,59,0.10)_0%,rgba(22,32,46,0.55)_68%,rgba(22,32,46,0.82)_100%)]"
+        aria-hidden
+      />
 
       <motion.div
-        initial={{ opacity: 0, y: 10 }}
+        initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.35 }}
-        className="relative w-full max-w-[440px]"
+        transition={{ duration: 0.4, ease: "easeOut" }}
+        className="relative w-full max-w-[420px]"
       >
-        <div className="mb-5 flex flex-col items-center text-center">
-          <img src="/assets/brand-mark.svg" alt="" className="h-11 w-11 rounded-2xl shadow-card" />
-          <h1 className="mt-3 text-[22px] font-semibold tracking-tight text-storm-deep">ResolveIQ</h1>
-          <p className="mt-1 text-[12.5px] text-slate-500">Secure multi-tenant incident intelligence</p>
-        </div>
-
-        <div className="rounded-2xl border border-white/70 bg-white/92 p-6 shadow-lift backdrop-blur-sm">
-          <div className="mb-5 grid grid-cols-2 gap-1 rounded-lg bg-ice p-1" role="tablist" aria-label="Authentication mode">
-            {(
-              [
-                ["signin", "Sign in", <KeyRound className="h-3.5 w-3.5" />],
-                ["register", "Register", <UserPlus className="h-3.5 w-3.5" />],
-              ] as const
-            ).map(([key, label, icon]) => (
-              <button
-                key={key}
-                type="button"
-                role="tab"
-                aria-selected={mode === key}
-                onClick={() => {
-                  setMode(key);
-                  setError(null);
-                  setNotice(null);
-                  setEmail("");
-                  setPassword("");
-                  setJobTitleId(null);
-                  setCustomJobTitle("");
-                }}
-                className={cn(
-                  "inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-[12.5px] font-medium transition-colors",
-                  mode === key ? "bg-white text-storm shadow-card" : "text-slate-500 hover:text-storm",
-                )}
-              >
-                {icon}
-                {label}
-              </button>
-            ))}
-          </div>
-
-          <form onSubmit={submit} className="space-y-3.5">
-            {mode === "register" ? (
-              <div>
-                <Label htmlFor="name">Full name</Label>
-                <Input
-                  id="name"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  autoComplete="name"
-                  placeholder="Jordan Lee"
-                  required
-                />
-              </div>
-            ) : null}
-
-            <div>
-              <Label htmlFor="email">Work email</Label>
-              <Input
-                id="email"
-                type="email"
-                autoComplete="username"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@company.com"
-                required
+        <div className="overflow-hidden rounded-[26px] border border-white/25 bg-cloud shadow-[0_32px_90px_-28px_rgba(0,0,0,0.72)]">
+          <div className="px-6 pb-6 pt-8 sm:px-8 sm:pb-7">
+            <div className="flex flex-col items-center text-center">
+              <img
+                src="/assets/brand-mark.svg"
+                alt=""
+                className="h-12 w-12 rounded-2xl shadow-lg shadow-storm-deep/20 ring-1 ring-storm/10"
               />
+              <p className="mt-3 text-[18px] font-semibold leading-none tracking-tight text-storm-deep">ResolveIQ</p>
+              <p className="mt-2 text-[9.5px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+                Agentic incident intelligence
+              </p>
             </div>
 
-            <div>
-              <Label htmlFor="password" hint={mode === "register" ? "10+ chars, upper, lower, digit" : undefined}>
-                Password
-              </Label>
-              <div className="relative">
-                <Input
-                  id="password"
-                  type={showPassword ? "text" : "password"}
-                  autoComplete={mode === "signin" ? "current-password" : "new-password"}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••••"
-                  className="pr-10"
-                  required
-                />
+            <div className="mt-7 text-center">
+              <h1 className="text-[26px] font-semibold tracking-tight text-storm-deep">
+                {mode === "signin" ? "Welcome back" : "Create your account"}
+              </h1>
+              <p className="mt-1.5 text-[13px] leading-relaxed text-slate-500">
+                {mode === "signin"
+                  ? "Sign in to your secure enterprise workspace."
+                  : "Register a business workspace account in a few steps."}
+              </p>
+            </div>
+
+            <div
+              className="mt-6 grid grid-cols-2 gap-1 rounded-xl border border-border/80 bg-ice/85 p-1"
+              role="tablist"
+              aria-label="Authentication mode"
+            >
+              {(
+                [
+                  ["signin", "Sign in", <KeyRound className="h-3.5 w-3.5" />],
+                  ["register", "Register", <UserPlus className="h-3.5 w-3.5" />],
+                ] as const
+              ).map(([key, label, icon]) => (
                 <button
+                  key={key}
                   type="button"
-                  onClick={() => setShowPassword((value) => !value)}
-                  className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-slate-400 transition-colors hover:bg-ice hover:text-storm"
-                  aria-label={showPassword ? "Hide password" : "Show password"}
-                  aria-pressed={showPassword}
-                  tabIndex={-1}
+                  role="tab"
+                  aria-selected={mode === key}
+                  onClick={() => {
+                    setMode(key);
+                    setError(null);
+                    setNotice(null);
+                    setEmail("");
+                    setPassword("");
+                    setJobTitleId(null);
+                    setCustomJobTitle("");
+                  }}
+                  className={cn(
+                    "inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-[12.5px] font-medium transition-colors",
+                    mode === key
+                      ? "bg-white text-storm-deep shadow-card ring-1 ring-border/70"
+                      : "text-slate-500 hover:bg-white/60 hover:text-storm",
+                  )}
                 >
-                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  {icon}
+                  {label}
                 </button>
-              </div>
+              ))}
             </div>
 
-            {mode === "register" ? (
-              <>
+            <form onSubmit={submit} className="mt-5 space-y-3.5">
+              {mode === "register" ? (
                 <div>
-                  <Label htmlFor="org" hint="Required">
-                    Organisation
-                  </Label>
-                  {orgs.length > 0 ? (
-                    <Select id="org" value={orgCode} onChange={(e) => setOrgCode(e.target.value)} required>
-                      {orgs.map((org) => (
-                        <option key={org.id} value={org.registration_code}>
-                          {org.name}
-                        </option>
-                      ))}
-                    </Select>
-                  ) : (
-                    <Input
-                      id="org"
-                      value={orgCode}
-                      onChange={(e) => setOrgCode(e.target.value)}
-                      placeholder="Organisation join code"
-                      required
-                    />
-                  )}
+                  <Label htmlFor="name">Full name</Label>
+                  <Input
+                    id="name"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    autoComplete="name"
+                    placeholder="Jordan Lee"
+                    className="h-11 rounded-lg text-[13.5px]"
+                    required
+                  />
                 </div>
-                <JobTitleCombobox
-                  id="register-job-title"
-                  value={jobTitleId}
-                  onChange={setJobTitleId}
-                  customTitle={customJobTitle}
-                  onCustomTitleChange={setCustomJobTitle}
-                  hint="Required"
-                />
-                <p className="rounded-lg border border-border bg-ice px-3 py-2 text-[11px] leading-relaxed text-slate-600">
-                  <ShieldCheck className="mr-1 inline h-3 w-3 text-steel-dark" />
-                  Self-registration always creates a <strong>business user</strong> in the selected organisation.
-                  Administrator, responder, approver and vendor roles are assigned only by an authorised administrator.
-                </p>
-              </>
-            ) : null}
+              ) : null}
 
-            {error ? <ErrorNotice title="Request failed" message={error} /> : null}
-            {notice ? (
-              <div className="flex items-start gap-2 rounded-xl border border-green-200 bg-green-50 px-3 py-2 text-[12px] text-green-800">
-                <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                <span>{notice}</span>
+              <div>
+                <Label htmlFor="email">Work email</Label>
+                <div className="relative">
+                  <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <Input
+                    id="email"
+                    type="email"
+                    autoComplete="username"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="you@company.com"
+                    className={fieldClass}
+                    required
+                  />
+                </div>
               </div>
-            ) : null}
 
-            <Button type="submit" className="w-full" loading={loading} size="lg">
-              {mode === "signin" ? <KeyRound className="h-4 w-4" /> : <UserPlus className="h-4 w-4" />}
-              {mode === "signin" ? "Sign in" : "Create business account"}
-            </Button>
-          </form>
+              <div>
+                <Label
+                  htmlFor="password"
+                  hint={mode === "register" ? "10+ chars, upper, lower, digit" : undefined}
+                >
+                  Password
+                </Label>
+                <div className="relative">
+                  <LockKeyhole className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <Input
+                    id="password"
+                    type={showPassword ? "text" : "password"}
+                    autoComplete={mode === "signin" ? "current-password" : "new-password"}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Enter your password"
+                    className={cn(fieldClass, "pr-11")}
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((value) => !value)}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-slate-400 transition-colors hover:bg-ice hover:text-storm"
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    aria-pressed={showPassword}
+                    tabIndex={-1}
+                  >
+                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
 
-          <p className="mt-4 flex items-center justify-center gap-1.5 text-[10.5px] text-slate-400">
-            <ShieldCheck className="h-3 w-3" /> Authentication, role and tenant checks are enforced by the API.
-          </p>
+              {mode === "register" ? (
+                <>
+                  <div>
+                    <Label htmlFor="org" hint="Required">
+                      Organisation
+                    </Label>
+                    {orgs.length > 0 ? (
+                      <Select
+                        id="org"
+                        value={orgCode}
+                        onChange={(e) => setOrgCode(e.target.value)}
+                        className="h-11 rounded-lg text-[13.5px]"
+                        required
+                      >
+                        {orgs.map((org) => (
+                          <option key={org.id} value={org.registration_code}>
+                            {org.name}
+                          </option>
+                        ))}
+                      </Select>
+                    ) : (
+                      <Input
+                        id="org"
+                        value={orgCode}
+                        onChange={(e) => setOrgCode(e.target.value)}
+                        placeholder="Organisation join code"
+                        className="h-11 rounded-lg text-[13.5px]"
+                        required
+                      />
+                    )}
+                  </div>
+                  <JobTitleCombobox
+                    id="register-job-title"
+                    value={jobTitleId}
+                    onChange={setJobTitleId}
+                    customTitle={customJobTitle}
+                    onCustomTitleChange={setCustomJobTitle}
+                    hint="Required"
+                  />
+                  <p className="rounded-lg border border-border bg-ice/80 px-3 py-2 text-[11px] leading-relaxed text-slate-600">
+                    <ShieldCheck className="mr-1 inline h-3 w-3 text-steel-dark" />
+                    Self-registration always creates a <strong>business user</strong> in the selected
+                    organisation. Administrator, responder, approver and vendor roles are assigned only by an
+                    authorised administrator.
+                  </p>
+                </>
+              ) : null}
+
+              {error ? <ErrorNotice title="Request failed" message={error} /> : null}
+              {notice ? (
+                <div className="flex items-start gap-2 rounded-xl border border-green-200 bg-green-50 px-3 py-2 text-[12px] text-green-800">
+                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  <span>{notice}</span>
+                </div>
+              ) : null}
+
+              <Button
+                type="submit"
+                variant="primary"
+                className="mt-1 h-11 w-full rounded-lg bg-storm-deep text-[14px] shadow-lg shadow-storm-deep/25 hover:bg-storm-darker"
+                loading={loading}
+                size="lg"
+              >
+                {mode === "signin" ? "Sign in" : "Create business account"}
+                <ArrowRight className="h-4 w-4" />
+              </Button>
+            </form>
+
+            <div className="mt-6 flex items-center justify-center gap-2 border-t border-border/80 pt-4 text-[11px] font-medium text-slate-500">
+              <ShieldCheck className="h-3.5 w-3.5 text-steel-dark" />
+              Secure enterprise workspace
+            </div>
+          </div>
         </div>
 
         {accounts.length > 0 ? (
-          <div className="mt-3 rounded-xl border border-white/70 bg-white/85 shadow-card backdrop-blur-sm">
+          <div className="mt-4 overflow-hidden rounded-2xl border border-white/20 bg-white/95 shadow-[0_20px_60px_-24px_rgba(0,0,0,0.55)] backdrop-blur">
             <button
               type="button"
               onClick={() => setDemoOpen((v) => !v)}
               className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left"
               aria-expanded={demoOpen}
             >
-              <span className="flex items-center gap-2 text-[12px] font-medium text-storm">
+              <span className="flex items-center gap-2 text-[12px] font-medium text-storm-deep">
                 <Sparkles className="h-3.5 w-3.5 text-steel-dark" />
-                Demonstration accounts
+                Explore demonstration accounts
                 <Badge tone="warning">demo</Badge>
               </span>
-              <ChevronDown className={cn("h-4 w-4 text-slate-400 transition-transform", demoOpen && "rotate-180")} />
+              <ChevronDown
+                className={cn("h-4 w-4 text-slate-400 transition-transform", demoOpen && "rotate-180")}
+              />
             </button>
             {demoOpen ? (
               <div className="space-y-3 border-t border-border/70 px-4 py-3">
@@ -331,10 +389,12 @@ export function LoginPage() {
                             setPassword(account.password);
                             setError(null);
                           }}
-                          className="flex w-full items-center justify-between gap-2 rounded-lg border border-transparent bg-white px-2.5 py-1.5 text-left transition-colors hover:border-steel/40"
+                          className="flex w-full items-center justify-between gap-2 rounded-lg border border-transparent bg-white px-2.5 py-1.5 text-left transition-colors hover:border-steel/40 hover:bg-ice/60"
                         >
                           <span className="min-w-0">
-                            <span className="block truncate text-[11.5px] font-medium text-storm">{account.name}</span>
+                            <span className="block truncate text-[11.5px] font-medium text-storm">
+                              {account.name}
+                            </span>
                             <span className="block truncate text-[10px] text-slate-500">{account.title}</span>
                           </span>
                           <span className="flex shrink-0 items-center gap-1 rounded bg-sky-pale px-1.5 py-0.5 text-[9.5px] font-semibold uppercase text-storm">

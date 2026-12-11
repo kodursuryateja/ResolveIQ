@@ -249,3 +249,24 @@ fabricated score.
   stale verification.
 - Diagrams: [`architecture/system-architecture.svg`](architecture/system-architecture.svg)
   and [`architecture/investigation-sequence.svg`](architecture/investigation-sequence.svg).
+
+## 14. Interface system (Phase 6)
+
+- **Palette tokens.** The reference swatches are the canonical Tailwind tokens:
+  `storm.deep` `#1E293B`, `storm.DEFAULT` `#344054`, `steel.DEFAULT` `#7EA5C7`,
+  `sky.pale` `#DCEAF7` and `cloud` `#F8FAFC`. Semantic danger/warning/success
+  colours sit alongside them and are never used as decoration.
+- **Authentication surface.** `frontend/src/pages/Login.tsx` renders a single
+  centred card over `frontend/public/assets/login-background.svg`. The artwork
+  is local, decorative and `aria-hidden`; it is not a third-party background and
+  carries no data. The card keeps real form controls: labelled email/password,
+  a `role="tab"` sign-in/register switch, demo-account disclosure and the API
+  error/notice regions.
+- **Shell.** Authenticated views keep the Deep Storm left navigation and Cloud
+  White content surfaces, so the reference language continues across dashboards,
+  tables, approvals and reports rather than stopping at the login page.
+- **Accessibility.** Focus-visible rings use Steel Blue; the password visibility
+  control has an `aria-label` and `aria-pressed`; tabs expose
+  `aria-selected`; all text meets contrast against its surface.
+- **Evidence.** The Phase 6 capture script and images are documented in
+  [`screenshots/phase-6/`](screenshots/phase-6/).

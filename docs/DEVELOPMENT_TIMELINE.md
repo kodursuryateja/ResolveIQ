@@ -129,6 +129,44 @@ the full suite (67 tests at that time).
 
 See [FINAL_VERIFICATION.md](FINAL_VERIFICATION.md) for the evidence table.
 
+## Phase 6 - reference-aligned authentication experience (2026-12-11, v6.0.0)
+
+**Commit:** the Phase 6 commit on `main` (see `git log`).
+
+The supplied reference showed a centred white card on a dark navy field of
+network nodes, with five palette swatches. The existing tokens already matched
+those swatches exactly, so the phase concentrated on the authentication surface
+and on making the reference language explicit across the product.
+
+### Delivered
+
+- A new generated network artwork
+  (`frontend/public/assets/login-background.svg`): Deep Storm base, Steel Blue
+  signal lines, Pale Sky nodes and scientific rings.
+- A rebuilt sign-in card (`frontend/src/pages/Login.tsx`): brand mark, wordmark,
+  "Welcome back", labelled email/password with mail and lock affordances, a dark
+  navy action and the "Secure enterprise workspace" footer.
+- Registration, the demonstration-account disclosure and the tenant-security
+  guidance were re-laid out inside the same card without removing controls.
+- `frontend/src/pages/Login.test.tsx`: two component tests for the entry point
+  and the demo-account preselection.
+- `frontend/scripts/capture-phase6.mjs` and eight screenshots, including 390 px
+  mobile views.
+- Version 6.0.0 in the API and `v6.0` in the shell.
+
+### Verified
+
+- Backend: **70 passed** (21.14 s).
+- Frontend: **15 passed** in 4 files (6.39 s) and a clean TypeScript/Vite build
+  (6.08 s).
+- E2E: **4 Playwright journeys passed** (21.7 s).
+- Visual: desktop 1440×900 and mobile 390×844 reviewed; no clipped controls.
+- Container: rebuilt and healthy on port 8002 with `/api/health` version
+  `6.0.0`.
+
+See [FINAL_VERIFICATION.md](FINAL_VERIFICATION.md) for the current evidence
+table.
+
 ---
 
 ## Cross-phase decisions

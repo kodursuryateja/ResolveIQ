@@ -1,9 +1,9 @@
-# Final verification — Release 5.0.0
+# Final verification — Release 6.0.0
 
 **Date:** 2026-12-11
-**Release:** 5.0.0
-**Code commit:** `f05f91be65b3e41a8890a4c92f8cc3197f42242f` (`Phase 5: durable
-migrations, live verification, and production hardening`)
+**Release:** 6.0.0
+**Code commit:** the Phase 6 commit on `main` (hash recorded after push; see
+`git log`)
 **Branch:** `main` (pushed; local and remote hashes matched)
 **Runtime:** <http://127.0.0.1:8002>
 
@@ -33,10 +33,10 @@ application under test. The deterministic E2E server used port 8010.
 
 | Suite | Command | Result |
 |---|---|---|
-| Backend | `python -m pytest tests -q` | **70 passed**, 3 warnings, 36.96 s (latest cold run; 16.38 s warm) |
+| Backend | `python -m pytest tests -q` | **70 passed**, 3 warnings, 21.14 s (Phase 6 run) |
 | Frontend type check | `tsc -b` (inside `npm run build`) | **passed** |
-| Frontend production build | `npm run build` | **passed**, 9.77 s |
-| Frontend unit/component | `npm run test` | **13 passed** in 3 files, 13.29 s |
+| Frontend production build | `npm run build` | **passed**, 6.08 s |
+| Frontend unit/component | `npm run test` | **15 passed** in 4 files, 6.39 s |
 | End-to-end | `npx playwright test` | **4 passed**, 21.7 s |
 
 ### What the backend suite covers
@@ -56,6 +56,7 @@ application under test. The deterministic E2E server used port 8010.
 
 ### What the frontend suite covers
 
+- The reference-aligned sign-in entry point, demo-account disclosure and credential fill (`Login.test.tsx`)
 - Formatting helpers, domain components and the searchable job-title combobox
 - Five role dashboards with role-specific navigation
 - Every shared page, the in-app 404 and a real API 404
@@ -163,11 +164,28 @@ early revision history.
 | Runtime user | `resolveiq`, uid 10001 |
 | Independent boot | port 8005, `/api/health` ok, `/api/ready` all ok, SPA 200, login ok |
 | Promoted runtime | `defaultproject-app-1`, `0.0.0.0:8002->8000/tcp` |
-| Health | `{"status":"ok","version":"5.0.0",...}` |
+| Health | `{"status":"ok","version":"6.0.0",...}` |
 | Readiness | database ok, knowledge index ok, LLM configured, 7 tools |
 
 The Phase 4 build blocker (BuildKit gRPC failure / stalled `npm ci`) no longer
 reproduces with BuildKit's plain progress path.
+
+### Phase 6 rebuild on the release tree
+
+The 6.0.0 image was rebuilt from the Phase 6 working tree with the same command
+(exit **0**, `resolveiq:local` = `sha256:8ff72b06a8ae`, 945 MB, non-root uid
+10001) and the running stack was recreated from it. Verification against
+<http://127.0.0.1:8002>:
+
+| Check | Result |
+|---|---|
+| Container | `defaultproject-app-1` healthy, `0.0.0.0:8002->8000/tcp`, image `sha256:8ff72b06a8ae` |
+| `/api/health` | `{"status":"ok","version":"6.0.0","database":"ok","llm_configured":true,...}` |
+| `/api/ready` | `{"ready":true,...}` — database, knowledge index, LLM, 7 tools |
+| `GET /` and `GET /login` | **200**, serving `assets/index-CKMTH3LY.js` |
+| `GET /assets/login-background.svg` | **200**, 5,218 bytes |
+| API login | `admin@resolveiq.demo` → 200, role `admin`; 7 demo accounts listed |
+| Visual | Live 8002 sign-in screenshot matches the Phase 6 reference card |
 
 ## 7. Backup and restore drill
 
@@ -188,31 +206,40 @@ snapshot, not data loss.
 
 ## 8. UI and accessibility
 
-- 25 final screenshots captured from the running 5.0.0 build by
+### Phase 6 reference alignment
+
+- The sign-in screen is a centred Cloud White card over a local Deep Storm
+  network artwork. It uses the five reference swatches exactly: Deep Storm
+  `#1E293B`, Storm Gray `#344054`, Steel Blue `#7EA5C7`, Pale Sky `#DCEAF7` and
+  Cloud White `#F8FAFC`.
+- Eight screenshots were captured from the running build by
+  `frontend/scripts/capture-phase6.mjs` into `docs/screenshots/phase-6/`:
+  desktop sign-in, expanded demo accounts, registration, administrator and
+  responder dashboards, approval desk, and 390 px mobile sign-in/registration.
+- The demo-account chooser, registration form, role-request guidance, password
+  visibility toggle and API error/notice regions are all still present and
+  functional.
+- Keyboard/focus checks were manual; the tabs expose `aria-selected`, fields
+  have labels, and no control is hidden at mobile width. No screen-reader
+  session was run (classified partial).
+
+### Phase 5 evidence (preserved)
+
+- 25 screenshots captured from the 5.0.0 build by
   `frontend/scripts/capture-phase5.mjs`.
 - Historical Phase 2 (8) and Phase 3 (3) screenshots preserved; Phase 1 and
   Phase 4 have explanatory READMEs because no genuine images exist.
 - Verified visually: login, registration, five dashboards, request form,
-  register, investigation timeline/evidence/report/conversation, approvals,
-  knowledge, evaluation, audit, settings, admin console, role requests, billing,
+  investigation timeline/evidence/report/conversation, approvals, knowledge,
+  evaluation, audit, settings, admin console, role requests, billing,
   notifications, profile and 404.
-- Keyboard/focus/semantic checks were manual; no screen-reader session was run
-  (classified partial).
 
 ## 9. CI
 
-GitHub Actions run **48710150897** on commit `f05f91b` completed with
-conclusion **success**:
-
-| Job | Result |
-|---|---|
-| Backend tests | success |
-| Frontend checks (tsc, Vitest, production build) | success |
-| End-to-end (deterministic, no paid model calls) | success |
-
-The run is visible at
-<https://github.com/kodursuryateja/ResolveIQ/actions/runs/48710150897>.
-It is triggered by the same workflow that runs on every push to `main`.
+The Phase 5 run **48710150897** on commit `f05f91b` completed successfully
+(backend, frontend and deterministic E2E). The Phase 6 commit is tested by the
+same workflow; its run id and conclusion are recorded here in a follow-up
+documentation commit once the run finishes.
 
 ## 10. Requirement classification
 
@@ -232,9 +259,10 @@ It is triggered by the same workflow that runs on every push to `main`.
 | Reproducible Docker build | **Verified** | Exit 0, independent boot, promoted to 8002 |
 | Backup/restore drill | **Verified** | Isolated restore served by a throwaway container |
 | Screenshots | **Verified** (with historical gap) | 25 Phase 5, 8 Phase 2, 3 Phase 3; Phase 1/4 notes |
-| Documentation suite | **Verified** | README + root reports + 10 docs + architecture SVGs |
+| Reference-aligned interface (Phase 6) | **Verified** | Centred Cloud White card on Deep Storm network field; exact five-swatch palette; 8 Phase 6 screenshots; `Login.test.tsx` |
+| Documentation suite | **Verified** | README + root reports + 10 docs + architecture SVGs + Phase 6 provenance |
 | Backend tests | **Verified** | 70 passed |
-| Frontend tests/build | **Verified** | 13 passed, build passed |
+| Frontend tests/build | **Verified** | 15 passed in 4 files; production build passed |
 | E2E tests | **Verified** | 4 passed |
 | GitHub sync | **Verified** | `f05f91b` local == remote |
 | CI execution | **See section 9** | GitHub Actions run |

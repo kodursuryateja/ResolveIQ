@@ -443,7 +443,7 @@ function SidebarContent({
         </div>
         <div className="mt-2 flex items-center justify-between gap-2 px-1">
           <span className="flex items-center gap-1.5 text-[10.5px] text-slate-400">
-            <BadgeCheck className="h-3.5 w-3.5 text-steel" /> v5.0 · audit on
+            <BadgeCheck className="h-3.5 w-3.5 text-steel" /> v6.0 · audit on
           </span>
           <span className="flex items-center gap-1 text-[10.5px] text-slate-400">
             <ListChecks className="h-3.5 w-3.5 text-steel" /> tenant scoped

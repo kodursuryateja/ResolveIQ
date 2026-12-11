@@ -97,7 +97,7 @@ product; they are not claimed as live integrations.
 | P31 | Security hardening retained and extended | CSP, COOP, Permissions-Policy, security headers, rate limits, RBAC, input validation, audit | backend tests; `npm audit`; manual header review | Met (see limitations) |
 | P32 | Data-preserving migration for Phase 3 fields | `migrations.py` adds/backfills `job_title_id`, `requested_role`, `role_status`, `verification_status` | PostgreSQL startup migration log; existing users backfilled approved | Met |
 | P33 | Backend tests (Pytest) | `backend/tests/` incl. `test_job_titles_and_roles.py`, `test_llm_reliability.py` | **63 passed** | Met |
-| P34 | Frontend tests (Vitest) | `src/lib/format.test.ts`, `domain.test.tsx`, `JobTitleCombobox.test.tsx` | **13 passed** | Met |
+| P34 | Frontend tests (Vitest) | `src/lib/format.test.ts`, `domain.test.tsx`, `JobTitleCombobox.test.tsx`, `pages/Login.test.tsx` | **15 passed** (Phase 6 total) | Met |
 | P35 | E2E journey for title request + admin approval | `frontend/e2e/app.spec.ts` | Playwright journey; see verification report | Met |
 | P36 | Documentation and GitHub sync | README, build status, traceability, verification, changelog | reviewed; local/remote commit hash matched | Met |
 
@@ -116,7 +116,7 @@ product; they are not claimed as live integrations.
 | P43 | Resolve shipped dependency advisory | `react-router-dom` 7.18.7 | `npm audit`; `tsc`, Vitest and production build | Met |
 | P44 | Operational documentation | `docs/OPERATIONS.md`; README, build status, changelog updated | document review | Met |
 | P45 | Backend tests (Pytest) | `backend/tests/` incl. `test_phase4_operations.py` | **67 passed** | Met |
-| P46 | Frontend tests/build retained | Vitest, `tsc --noEmit`, `vite build` | **13 passed**, clean, build passed | Met |
+| P46 | Frontend tests/build retained | Vitest, `tsc --noEmit`, `vite build` | **15 passed**, clean, build passed | Met |
 
 ---
 
@@ -136,13 +136,27 @@ product; they are not claimed as live integrations.
 | P56 | GitHub sync with verified hashes | commit + push to `origin/main`, no force push | local `HEAD` compared to `git ls-remote origin main` | Met |
 | P57 | CI execution evidence | `.github/workflows/ci.yml` | GitHub Actions run queried after push; see `FINAL_VERIFICATION.md` | Verified after push |
 | P58 | Backend tests | `pytest tests -q` | **70 passed** | Met |
-| P59 | Frontend tests and build | `tsc -b`, `vite build`, `vitest run` | build passed; **13 passed** | Met |
+| P59 | Frontend tests and build | `tsc -b`, `vite build`, `vitest run` | build passed; **15 passed** | Met |
 | P60 | Browser journey tests | Playwright against a deterministic server | **4 passed** | Met |
 | P61 | Evaluation metrics from real runs | evaluation runner and persisted runs | 6/6 deterministic cases, pass rate 1.0; live run groundedness 0.60 / citation 1.00; nulls where denominators are zero | Met (full live workflow sweep quota-bound) |
 | P62 | Failure handling and honest degradation | node error capture, `degraded` events, deterministic fallback, execution failure persistence | dedicated tests + the Phase 5 defects found and fixed | Met |
 | P63 | Agentic multi-step reasoning, retrieval, tools and structured output (official problem statement) | LangGraph graph, Chroma retrieval, 7-tool registry, schema-validated report | live investigation and backend suite | Met |
 | P64 | Hallucination checks | claim-level support, citation existence, contradiction checks | groundedness and citation metrics on the live run; verification tests | Met |
 | P65 | No unauthorised spend, payments, email/SMS, registry push or public deployment | no such integrations enabled or invoked | configuration review; no deployment performed | Met |
+
+---
+
+## Phase 6 — reference-aligned authentication experience
+
+| # | Requirement | Implementation | Verification | Status |
+|---|---|---|---|---|
+| P66 | Match the supplied sign-in reference | `frontend/src/pages/Login.tsx`, `frontend/public/assets/login-background.svg` | Phase 6 screenshots `01-login`, `02-login-demo-accounts`, `03-register`; visual review at 1440×900 | Met |
+| P67 | Use the reference palette exactly | Tailwind tokens `storm.deep` `#1E293B`, `storm.DEFAULT` `#344054`, `steel.DEFAULT` `#7EA5C7`, `sky.pale` `#DCEAF7`, `cloud` `#F8FAFC` | token review plus application-wide use in shell, cards, buttons and forms | Met |
+| P68 | Preserve all authentication functions | sign-in, registration, role-request guidance, demo-account chooser and tenant enforcement | `Login.test.tsx`; Playwright role, registration and investigation journeys | Met |
+| P69 | Accessible and responsive authentication | labelled fields, focus rings, tab semantics, 390 px layout | component test + mobile screenshots `07-login-mobile`, `08-register-mobile` | Met |
+| P70 | No dead controls or placeholder screens | every control submits, reveals, switches or navigates; no placeholder copy added | code review + Playwright static-view journey | Met |
+| P71 | Final screenshots for the redesign | `frontend/scripts/capture-phase6.mjs` | 8 JPEGs in `docs/screenshots/phase-6/` with provenance README | Met |
+| P72 | Version, tests, docs and GitHub sync | version 6.0.0, README/BUILD_STATUS/CHANGELOG/traceability/verification/timeline docs | backend 70, frontend 15, build, Playwright 4; commit/push and CI recorded after the Phase 6 commit | Met |
 
 ---
 

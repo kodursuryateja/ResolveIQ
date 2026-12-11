@@ -237,10 +237,10 @@ Verified exit 0 (945 MB, uid 10001). The image was started separately and passed
 health, readiness, SPA and login checks before promotion. Two consecutive builds
 succeeded.
 
-### Release 5.0.0 health
+### Release 6.0.0 health
 
 ```json
-{"status":"ok","version":"5.0.0","database":"ok","llm_configured":true,
+{"status":"ok","version":"6.0.0","database":"ok","llm_configured":true,
  "knowledge_backend":"chroma","active_workflows":0,"max_concurrent_workflows":4}
 ```
 
