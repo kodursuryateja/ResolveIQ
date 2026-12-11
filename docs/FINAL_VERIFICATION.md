@@ -2,8 +2,8 @@
 
 **Date:** 2026-12-11
 **Release:** 6.0.0
-**Code commit:** the Phase 6 commit on `main` (hash recorded after push; see
-`git log`)
+**Code commit:** `8ffefa387c92d58842df2b35008a7b6eb8bd0df4` (`Phase 6: align
+authentication with the supplied reference (6.0.0)`)
 **Branch:** `main` (pushed; local and remote hashes matched)
 **Runtime:** <http://127.0.0.1:8002>
 
@@ -237,9 +237,17 @@ snapshot, not data loss.
 ## 9. CI
 
 The Phase 5 run **48710150897** on commit `f05f91b` completed successfully
-(backend, frontend and deterministic E2E). The Phase 6 commit is tested by the
-same workflow; its run id and conclusion are recorded here in a follow-up
-documentation commit once the run finishes.
+(backend, frontend and deterministic E2E).
+
+The Phase 6 release commit `8ffefa3` was tested by run **48717553660**
+(<https://github.com/kodursuryateja/ResolveIQ/actions/runs/48717553660>),
+which completed with conclusion **success**:
+
+| Job | Result |
+|---|---|
+| Backend tests | success |
+| Frontend checks (tsc, Vitest, production build) | success |
+| End-to-end (deterministic, no paid model calls) | success |
 
 ## 10. Requirement classification
 

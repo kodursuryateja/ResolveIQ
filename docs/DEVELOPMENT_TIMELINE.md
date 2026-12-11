@@ -131,7 +131,9 @@ See [FINAL_VERIFICATION.md](FINAL_VERIFICATION.md) for the evidence table.
 
 ## Phase 6 - reference-aligned authentication experience (2026-12-11, v6.0.0)
 
-**Commit:** the Phase 6 commit on `main` (see `git log`).
+**Commit:** `8ffefa387c92d58842df2b35008a7b6eb8bd0df4` — "Phase 6: align
+authentication with the supplied reference (6.0.0)"; CI run `48717553660`
+succeeded.
 
 The supplied reference showed a centred white card on a dark navy field of
 network nodes, with five palette swatches. The existing tokens already matched
