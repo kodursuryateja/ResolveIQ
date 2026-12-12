@@ -17,12 +17,25 @@ interface DemoAccount {
 function mockDemoAccounts(accounts: DemoAccount[] = []) {
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () =>
-      new Response(JSON.stringify({ accounts, organizations: [] }), {
+    vi.fn(async (input: unknown) => {
+      const url = String(input);
+      if (url.includes("/auth/job-titles")) {
+        return new Response(JSON.stringify({ groups: [], titles: [] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (url.includes("/health")) {
+        return new Response(JSON.stringify({ status: "ok", version: "6.0.0" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response(JSON.stringify({ accounts, organizations: [] }), {
         status: 200,
         headers: { "Content-Type": "application/json" },
-      }),
-    ),
+      });
+    }),
   );
 }
 
@@ -79,5 +92,54 @@ describe("login screen", () => {
     fireEvent.click(screen.getByRole("button", { name: /Ava Mensah/i }));
     expect(screen.getByLabelText("Work email")).toHaveValue("admin@resolveiq.demo");
     expect(screen.getByLabelText("Password")).toHaveValue("ResolveIQ!2026");
+  });
+
+  it("explains a weak password instead of sending an opaque request", async () => {
+    mockDemoAccounts();
+    renderLogin();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Register" }));
+    fireEvent.change(screen.getByLabelText("Full name"), { target: { value: "Surya Teja" } });
+    fireEvent.change(screen.getByLabelText("Work email"), { target: { value: "surya@gmail.com" } });
+    fireEvent.change(screen.getByLabelText(/^Password/, { selector: "input" }), { target: { value: "Surya@123" } });
+
+    // The live policy explains exactly why this 9-character password fails.
+    expect(screen.getByText("At least 10 characters")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(/needs work/i);
+
+    fireEvent.click(screen.getByRole("button", { name: /Create business account/i }));
+
+    expect(await screen.findByText(/please correct the highlighted fields/i)).toBeInTheDocument();
+    expect(screen.getByText(/password needs at least 10 characters/i)).toBeInTheDocument();
+
+    const registerCalls = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.filter((call) =>
+      String(call[0]).includes("/auth/register"),
+    );
+    expect(registerCalls).toHaveLength(0);
+  });
+
+  it("shows a strong password score once the policy is met", () => {
+    mockDemoAccounts();
+    renderLogin();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Register" }));
+    fireEvent.change(screen.getByLabelText(/^Password/, { selector: "input" }), { target: { value: "Surya@1234" } });
+
+    expect(screen.getByRole("status")).toHaveTextContent(/strong/i);
+  });
+
+  it("suggests a policy-compliant password", () => {
+    mockDemoAccounts();
+    renderLogin();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Register" }));
+    fireEvent.click(screen.getByRole("button", { name: /Suggest strong password/i }));
+
+    const value = (screen.getByLabelText(/^Password/, { selector: "input" }) as HTMLInputElement).value;
+    expect(value.length).toBeGreaterThanOrEqual(10);
+    expect(value).toMatch(/[A-Z]/);
+    expect(value).toMatch(/[a-z]/);
+    expect(value).toMatch(/\d/);
+    expect(screen.getByRole("status")).toHaveTextContent(/strong/i);
   });
 });

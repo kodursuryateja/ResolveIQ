@@ -83,7 +83,7 @@ export function JobTitleCombobox({
   const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const selected = useMemo(
-    () => catalog?.titles.find((item) => item.id === value) ?? null,
+    () => catalog?.titles?.find((item) => item.id === value) ?? null,
     [catalog, value],
   );
 
@@ -100,7 +100,7 @@ export function JobTitleCombobox({
   }, [catalog, query]);
 
   const groups = useMemo(() => {
-    const order = catalog?.groups.map((group) => group.name) ?? [];
+    const order = catalog?.groups?.map((group) => group.name) ?? [];
     const map = new Map<string, JobTitle[]>();
     for (const item of filtered) {
       map.set(item.group, [...(map.get(item.group) ?? []), item]);

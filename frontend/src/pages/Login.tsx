@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import {
+  Activity,
+  AlertTriangle,
   ArrowRight,
   Building2,
   CheckCircle2,
@@ -19,6 +21,8 @@ import { useAuth } from "../lib/auth";
 import { ApiError, api } from "../lib/api";
 import { Badge, Button, ErrorNotice, Input, Label, Select } from "../components/ui/primitives";
 import { JobTitleCombobox } from "../components/JobTitleCombobox";
+import { LoginScene } from "../components/LoginScene";
+import { PasswordMeter, passwordRules } from "../components/PasswordMeter";
 import { cn } from "../lib/format";
 
 interface DemoAccount {
@@ -38,6 +42,28 @@ interface DemoOrg {
 }
 
 type Mode = "signin" | "register";
+
+type FieldKey = "name" | "email" | "password" | "organization_code" | "job_title_id" | "custom_job_title";
+type FieldErrors = Partial<Record<FieldKey, string>>;
+
+const FIELD_KEYS: FieldKey[] = [
+  "name",
+  "email",
+  "password",
+  "organization_code",
+  "job_title_id",
+  "custom_job_title",
+];
+
+/** Turn the API's `body.password` style locations into our form field keys. */
+function fieldKeyFromLoc(loc: string): FieldKey | null {
+  const suffix = loc.split(".").pop() ?? "";
+  return (FIELD_KEYS as string[]).includes(suffix) ? (suffix as FieldKey) : null;
+}
+
+function emailLooksValid(value: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
+}
 
 const ROLE_LABEL: Record<string, string> = {
   customer: "Business user",
@@ -62,10 +88,15 @@ export function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const [capsLock, setCapsLock] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [accounts, setAccounts] = useState<DemoAccount[]>([]);
   const [orgs, setOrgs] = useState<DemoOrg[]>([]);
   const [demoOpen, setDemoOpen] = useState(false);
+  const [copiedCode, setCopiedCode] = useState<string | null>(null);
+  const [health, setHealth] = useState<{ version?: string; status?: string } | null>(null);
+  const tiltRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (session) navigate("/", { replace: true });
@@ -83,6 +114,20 @@ export function LoginPage() {
       });
   }, []);
 
+  useEffect(() => {
+    // A subtle, truthful "system operational" signal built from the public
+    // health endpoint. If it is unavailable the pill simply stays hidden.
+    let active = true;
+    api<{ version?: string; status?: string }>("/health")
+      .then((res) => {
+        if (active && typeof res?.version === "string") setHealth(res);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const grouped = useMemo(() => {
     const map = new Map<string, DemoAccount[]>();
     for (const account of accounts) {
@@ -96,16 +141,40 @@ export function LoginPage() {
     event.preventDefault();
     setLoading(true);
     setError(null);
+    setFieldErrors({});
     setNotice(null);
+
+    if (mode === "register") {
+      // Validate locally first so the user never sees an opaque server error
+      // for a field we can check in the browser.
+      const problems: FieldErrors = {};
+      if (name.trim().length < 2) problems.name = "Enter your full name.";
+      if (!emailLooksValid(email)) problems.email = "Enter a valid work email address.";
+      const unmet = passwordRules(password).filter((rule) => !rule.optional && !rule.ok);
+      if (unmet.length > 0) {
+        problems.password = `Password needs ${unmet
+          .map((rule) => rule.label.toLowerCase())
+          .join(", ")}.`;
+      }
+      if (!orgCode.trim()) problems.organization_code = "Select or enter your organisation.";
+      if (!jobTitleId) problems.job_title_id = "Select the job title that best describes your responsibilities.";
+      if (customJobTitle.trim() === "" && jobTitleId === "other") {
+        problems.custom_job_title = "Describe your job title.";
+      }
+      if (Object.keys(problems).length > 0) {
+        setFieldErrors(problems);
+        setError("Please correct the highlighted fields and try again.");
+        setLoading(false);
+        const first = FIELD_KEYS.find((key) => problems[key]);
+        if (first) document.getElementById(first === "organization_code" ? "org" : first === "job_title_id" ? "register-job-title" : first)?.focus();
+        return;
+      }
+    }
+
     try {
       if (mode === "signin") {
         await login(email.trim(), password);
       } else {
-        if (!jobTitleId) {
-          setError("Select the job title that best describes your responsibilities.");
-          setLoading(false);
-          return;
-        }
         await register({
           name: name.trim(),
           email: email.trim(),
@@ -118,9 +187,75 @@ export function LoginPage() {
       }
       navigate("/", { replace: true });
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Unable to complete the request");
+      if (err instanceof ApiError) {
+        if (err.fields?.length) {
+          const mapped: FieldErrors = {};
+          for (const field of err.fields) {
+            const key = fieldKeyFromLoc(field.loc);
+            if (key && !mapped[key]) mapped[key] = field.msg;
+          }
+          setFieldErrors(mapped);
+        }
+        setError(err.message);
+      } else {
+        setError("Unable to complete the request");
+      }
     } finally {
       setLoading(false);
+    }
+  };
+
+  const clearFieldError = (key: FieldKey) =>
+    setFieldErrors((current) => {
+      if (!current[key]) return current;
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
+
+  const onTiltMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    if (window.matchMedia?.("(pointer: coarse)").matches) return;
+    const node = tiltRef.current;
+    if (!node) return;
+    const rect = node.getBoundingClientRect();
+    const px = (event.clientX - rect.left) / rect.width - 0.5;
+    const py = (event.clientY - rect.top) / rect.height - 0.5;
+    node.style.transform = `perspective(1200px) rotateX(${(-py * 5).toFixed(2)}deg) rotateY(${(px * 7).toFixed(2)}deg)`;
+  };
+
+  const onTiltLeave = () => {
+    if (tiltRef.current) tiltRef.current.style.transform = "perspective(1200px) rotateX(0deg) rotateY(0deg)";
+  };
+
+  const capsLockHandler = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    setCapsLock(event.getModifierState?.("CapsLock") ?? false);
+  };
+
+  /** Generate a policy-compliant password locally; the user can reveal and copy it. */
+  const suggestPassword = () => {
+    const groups = ["ABCDEFGHJKLMNPQRSTUVWXYZ", "abcdefghijkmnopqrstuvwxyz", "23456789", "!@#$%^&*"];
+    const pick = (alphabet: string) => alphabet[Math.floor(Math.random() * alphabet.length)];
+    const chars = groups.map(pick);
+    const all = groups.join("");
+    while (chars.length < 16) chars.push(pick(all));
+    for (let i = chars.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [chars[i], chars[j]] = [chars[j], chars[i]];
+    }
+    setPassword(chars.join(""));
+    setShowPassword(true);
+    clearFieldError("password");
+  };
+
+  const copyJoinCode = async (code: string) => {
+    if (!navigator.clipboard?.writeText) return;
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopiedCode(code);
+      window.setTimeout(() => setCopiedCode((current) => (current === code ? null : current)), 1600);
+    } catch {
+      setCopiedCode(null);
     }
   };
 
@@ -141,12 +276,33 @@ export function LoginPage() {
         aria-hidden
       />
 
+      <LoginScene className="pointer-events-none absolute inset-0 h-full w-full" />
+
+      {health ? (
+        <div className="pointer-events-none absolute bottom-4 left-4 z-10 hidden items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-[10.5px] font-medium text-sky-pale/80 backdrop-blur sm:flex">
+          <span className="relative flex h-1.5 w-1.5">
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400/70" />
+            <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-400" />
+          </span>
+          <Activity className="h-3 w-3" aria-hidden />
+          {health.status === "ok" ? "Systems operational" : "Service status available"}
+          {health.version ? <span className="mono text-sky-pale/50">v{health.version}</span> : null}
+        </div>
+      ) : null}
+
       <motion.div
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.4, ease: "easeOut" }}
         className="relative w-full max-w-[420px]"
       >
+        <div
+          ref={tiltRef}
+          onPointerMove={onTiltMove}
+          onPointerLeave={onTiltLeave}
+          className="transition-transform duration-300 ease-out [transform-style:preserve-3d]"
+          style={{ transform: "perspective(1200px)" }}
+        >
         <div className="overflow-hidden rounded-[26px] border border-white/25 bg-cloud shadow-[0_32px_90px_-28px_rgba(0,0,0,0.72)]">
           <div className="px-6 pb-6 pt-8 sm:px-8 sm:pb-7">
             <div className="flex flex-col items-center text-center">
@@ -191,7 +347,9 @@ export function LoginPage() {
                   onClick={() => {
                     setMode(key);
                     setError(null);
+                    setFieldErrors({});
                     setNotice(null);
+                    setCapsLock(false);
                     setEmail("");
                     setPassword("");
                     setJobTitleId(null);
@@ -217,12 +375,25 @@ export function LoginPage() {
                   <Input
                     id="name"
                     value={name}
-                    onChange={(e) => setName(e.target.value)}
+                    onChange={(e) => {
+                      setName(e.target.value);
+                      clearFieldError("name");
+                    }}
                     autoComplete="name"
                     placeholder="Jordan Lee"
-                    className="h-11 rounded-lg text-[13.5px]"
+                    className={cn(
+                      "h-11 rounded-lg text-[13.5px]",
+                      fieldErrors.name && "border-critical/70 bg-red-50/40 focus:ring-critical/20",
+                    )}
+                    aria-invalid={Boolean(fieldErrors.name)}
+                    aria-describedby={fieldErrors.name ? "name-error" : undefined}
                     required
                   />
+                  {fieldErrors.name ? (
+                    <p id="name-error" className="mt-1 flex items-center gap-1 text-[11px] text-critical">
+                      <AlertTriangle className="h-3 w-3 shrink-0" /> {fieldErrors.name}
+                    </p>
+                  ) : null}
                 </div>
               ) : null}
 
@@ -235,12 +406,22 @@ export function LoginPage() {
                     type="email"
                     autoComplete="username"
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      clearFieldError("email");
+                    }}
                     placeholder="you@company.com"
-                    className={fieldClass}
+                    className={cn(fieldClass, fieldErrors.email && "border-critical/70 bg-red-50/40 focus:ring-critical/20")}
+                    aria-invalid={Boolean(fieldErrors.email)}
+                    aria-describedby={fieldErrors.email ? "email-error" : undefined}
                     required
                   />
                 </div>
+                {fieldErrors.email ? (
+                  <p id="email-error" className="mt-1 flex items-center gap-1 text-[11px] text-critical">
+                    <AlertTriangle className="h-3 w-3 shrink-0" /> {fieldErrors.email}
+                  </p>
+                ) : null}
               </div>
 
               <div>
@@ -257,9 +438,21 @@ export function LoginPage() {
                     type={showPassword ? "text" : "password"}
                     autoComplete={mode === "signin" ? "current-password" : "new-password"}
                     value={password}
-                    onChange={(e) => setPassword(e.target.value)}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      clearFieldError("password");
+                    }}
+                    onKeyDown={capsLockHandler}
+                    onKeyUp={capsLockHandler}
+                    onBlur={() => setCapsLock(false)}
                     placeholder="Enter your password"
-                    className={cn(fieldClass, "pr-11")}
+                    className={cn(
+                      fieldClass,
+                      "pr-11",
+                      fieldErrors.password && "border-critical/70 bg-red-50/40 focus:ring-critical/20",
+                    )}
+                    aria-invalid={Boolean(fieldErrors.password)}
+                    aria-describedby={fieldErrors.password ? "password-error" : mode === "register" ? "password-policy" : undefined}
                     required
                   />
                   <button
@@ -273,6 +466,33 @@ export function LoginPage() {
                     {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
                 </div>
+                {capsLock ? (
+                  <p className="mt-1 flex items-center gap-1 text-[11px] font-medium text-warning" role="status">
+                    <AlertTriangle className="h-3 w-3 shrink-0" /> Caps Lock is on
+                  </p>
+                ) : null}
+                {fieldErrors.password ? (
+                  <p id="password-error" className="mt-1 flex items-center gap-1 text-[11px] text-critical">
+                    <AlertTriangle className="h-3 w-3 shrink-0" /> {fieldErrors.password}
+                  </p>
+                ) : null}
+                {mode === "register" ? (
+                  <div className="mt-1 flex items-center justify-between gap-2">
+                    <span className="text-[10.5px] text-slate-400">Use a unique passphrase.</span>
+                    <button
+                      type="button"
+                      onClick={suggestPassword}
+                      className="text-[11px] font-medium text-steel-dark underline-offset-2 hover:underline"
+                    >
+                      Suggest strong password
+                    </button>
+                  </div>
+                ) : null}
+                {mode === "register" ? (
+                  <div id="password-policy">
+                    <PasswordMeter password={password} />
+                  </div>
+                ) : null}
               </div>
 
               {mode === "register" ? (
@@ -285,8 +505,15 @@ export function LoginPage() {
                       <Select
                         id="org"
                         value={orgCode}
-                        onChange={(e) => setOrgCode(e.target.value)}
-                        className="h-11 rounded-lg text-[13.5px]"
+                        onChange={(e) => {
+                          setOrgCode(e.target.value);
+                          clearFieldError("organization_code");
+                        }}
+                        className={cn(
+                          "h-11 rounded-lg text-[13.5px]",
+                          fieldErrors.organization_code && "border-critical/70 bg-red-50/40",
+                        )}
+                        aria-invalid={Boolean(fieldErrors.organization_code)}
                         required
                       >
                         {orgs.map((org) => (
@@ -299,21 +526,51 @@ export function LoginPage() {
                       <Input
                         id="org"
                         value={orgCode}
-                        onChange={(e) => setOrgCode(e.target.value)}
+                        onChange={(e) => {
+                          setOrgCode(e.target.value);
+                          clearFieldError("organization_code");
+                        }}
                         placeholder="Organisation join code"
-                        className="h-11 rounded-lg text-[13.5px]"
+                        className={cn(
+                          "h-11 rounded-lg text-[13.5px]",
+                          fieldErrors.organization_code && "border-critical/70 bg-red-50/40",
+                        )}
+                        aria-invalid={Boolean(fieldErrors.organization_code)}
                         required
                       />
                     )}
+                    {fieldErrors.organization_code ? (
+                      <p className="mt-1 flex items-center gap-1 text-[11px] text-critical">
+                        <AlertTriangle className="h-3 w-3 shrink-0" /> {fieldErrors.organization_code}
+                      </p>
+                    ) : null}
                   </div>
-                  <JobTitleCombobox
-                    id="register-job-title"
-                    value={jobTitleId}
-                    onChange={setJobTitleId}
-                    customTitle={customJobTitle}
-                    onCustomTitleChange={setCustomJobTitle}
-                    hint="Required"
-                  />
+                  <div>
+                    <JobTitleCombobox
+                      id="register-job-title"
+                      value={jobTitleId}
+                      onChange={(id) => {
+                        setJobTitleId(id);
+                        clearFieldError("job_title_id");
+                      }}
+                      customTitle={customJobTitle}
+                      onCustomTitleChange={(value) => {
+                        setCustomJobTitle(value);
+                        clearFieldError("custom_job_title");
+                      }}
+                      hint="Required"
+                    />
+                    {fieldErrors.job_title_id ? (
+                      <p className="mt-1 flex items-center gap-1 text-[11px] text-critical">
+                        <AlertTriangle className="h-3 w-3 shrink-0" /> {fieldErrors.job_title_id}
+                      </p>
+                    ) : null}
+                    {fieldErrors.custom_job_title ? (
+                      <p className="mt-1 flex items-center gap-1 text-[11px] text-critical">
+                        <AlertTriangle className="h-3 w-3 shrink-0" /> {fieldErrors.custom_job_title}
+                      </p>
+                    ) : null}
+                  </div>
                   <p className="rounded-lg border border-border bg-ice/80 px-3 py-2 text-[11px] leading-relaxed text-slate-600">
                     <ShieldCheck className="mr-1 inline h-3 w-3 text-steel-dark" />
                     Self-registration always creates a <strong>business user</strong> in the selected
@@ -323,7 +580,12 @@ export function LoginPage() {
                 </>
               ) : null}
 
-              {error ? <ErrorNotice title="Request failed" message={error} /> : null}
+              {error ? (
+                <ErrorNotice
+                  title={Object.keys(fieldErrors).length > 0 ? "Please check your details" : "Request failed"}
+                  message={error}
+                />
+              ) : null}
               {notice ? (
                 <div className="flex items-start gap-2 rounded-xl border border-green-200 bg-green-50 px-3 py-2 text-[12px] text-green-800">
                   <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
@@ -408,20 +670,33 @@ export function LoginPage() {
                 ))}
                 {orgs.length > 0 ? (
                   <div className="rounded-lg bg-ice px-2.5 py-2">
-                    <p className="text-[10.5px] font-medium text-slate-600">Join codes</p>
+                    <p className="text-[10.5px] font-medium text-slate-600">Join codes · click to copy</p>
                     <div className="mt-1 flex flex-wrap gap-1.5">
                       {orgs.map((org) => (
-                        <span key={org.id} className="mono rounded bg-white px-1.5 py-0.5 text-[10px] text-storm">
+                        <button
+                          key={org.id}
+                          type="button"
+                          onClick={() => copyJoinCode(org.registration_code)}
+                          title="Copy join code"
+                          className="mono inline-flex items-center gap-1 rounded bg-white px-1.5 py-0.5 text-[10px] text-storm ring-1 ring-border/70 transition-colors hover:bg-cloud hover:ring-steel/40"
+                        >
                           {org.registration_code}
-                        </span>
+                          {copiedCode === org.registration_code ? (
+                            <CheckCircle2 className="h-2.5 w-2.5 text-success" aria-hidden />
+                          ) : null}
+                        </button>
                       ))}
                     </div>
+                    <span className="sr-only" aria-live="polite">
+                      {copiedCode ? `Copied ${copiedCode}` : ""}
+                    </span>
                   </div>
                 ) : null}
               </div>
             ) : null}
           </div>
         ) : null}
+        </div>
       </motion.div>
     </div>
   );
