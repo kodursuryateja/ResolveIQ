@@ -3,19 +3,19 @@ import { expect, test, type Page } from "@playwright/test";
 const PASSWORD = "ResolveIQ!2026";
 
 async function signIn(page: Page, email = "admin@resolveiq.demo", password = PASSWORD) {
-  // After a role signs out, the in-memory auth state can redirect /login while
-  // the next full navigation is still in flight. Clear storage and retry until
-  // the sign-in form is actually rendered.
+  // Switching roles clears storage but leaves the previous SPA instance alive;
+  // its in-memory session can redirect /login while the next navigation is in
+  // flight. Retry until the fresh sign-in form is actually rendered.
   const emailField = page.getByLabel("Work email");
-  for (let attempt = 0; attempt < 4; attempt += 1) {
+  for (let attempt = 0; attempt < 6; attempt += 1) {
     await page.evaluate(() => window.localStorage.clear()).catch(() => undefined);
     try {
-      await page.goto("/login");
-    } catch (error) {
-      if (!String(error).includes("interrupted by another navigation")) throw error;
+      await page.goto("/login", { waitUntil: "domcontentloaded" });
+    } catch {
+      /* a stale session may abort the navigation; retry on a clean tick */
     }
     if (await emailField.isVisible().catch(() => false)) break;
-    await page.waitForTimeout(200);
+    await page.waitForTimeout(250);
   }
   await emailField.fill(email);
   await page.getByRole("textbox", { name: /^Password/ }).fill(password);
