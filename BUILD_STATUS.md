@@ -35,15 +35,35 @@ provided or authorised.
 
 | Suite | Command | Result |
 |---|---|---|
-| Backend | `python -m pytest tests -q` | **73 passed**, 3 warnings, 24.09 s |
-| Frontend build | `npm run build` | TypeScript + Vite passed, 18.20 s |
-| Frontend unit | `npm run test` | **15 passed** in 4 files |
-| End-to-end | `npx playwright test` (deterministic server) | **5 passed**, 27.1 s |
+| Backend | `python -m pytest tests -q` | **74 passed**, 3 warnings, 24.99 s |
+| Frontend build | `npm run build` | TypeScript + Vite passed, 18.48 s |
+| Frontend unit | `npm run test` | **18 passed** in 4 files, 7.20 s |
+| End-to-end | `npx playwright test` (deterministic server) | **5 passed**, 26.4 s |
 
 Backend coverage includes auth/RBAC, tenancy isolation, lifecycle, RAG,
 workflow/approval, requester-aware approval metadata and decision notifications
 (scenarios A–F), claim verification, evaluation, job titles, model reliability,
-concurrency, cancellation and the Phase 5 integrity regressions.
+concurrency, cancellation, friendly request-validation messages and the Phase 5
+integrity regressions.
+
+### Sign-in experience (added after the 6.0.0 interface pass)
+
+The sign-in surface now renders a dependency-free 3D constellation
+(`frontend/src/components/LoginScene.tsx`): 46 nodes distributed on a Fibonacci
+sphere, an edge graph, perspective projection, depth-based shading and
+pointer/tilt parallax. It renders a single static frame under
+`prefers-reduced-motion` or on coarse pointers, pauses while the tab is hidden
+and caps device pixel ratio at 2, so it costs nothing on low-power devices.
+
+Registration now explains policy instead of failing opaque. A live meter
+(`frontend/src/components/PasswordMeter.tsx`) mirrors the backend rule
+(min 10 characters, upper, lower, digit; symbol recommended) and the form
+pre-validates before posting, so the reported 9-character password is rejected
+inline with "Password needs at least 10 characters". Server-side 422 responses
+also name the failing field and rule, and the UI maps `error.fields` to inline
+field errors. A one-click strong-password suggestion and copyable tenant join
+codes complete the form. The status pill reads the real `/api/health` response
+rather than displaying ornamental telemetry.
 
 ### Live Gemini execution
 

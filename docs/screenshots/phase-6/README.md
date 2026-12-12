@@ -2,10 +2,11 @@
 
 Captured on 2026-12-11 from the ResolveIQ 6.0.0 build by Playwright Chromium.
 The authentication set is captured by `frontend/scripts/capture-phase6.mjs`; the
-approval lifecycle and notification set by
-`frontend/scripts/capture-phase6-approvals.mjs`. No image in this folder is
-synthetic, staged or edited; each is a direct capture of the running
-application.
+3D sign-in and registration-guidance set by
+`frontend/scripts/capture-phase6-login.mjs`; the approval lifecycle and
+notification set by `frontend/scripts/capture-phase6-approvals.mjs`. No image in
+this folder is synthetic, staged or edited; each is a direct capture of the
+running application.
 
 The reference supplied for this phase showed a centred white card on a dark navy
 network field, with five palette swatches. Those swatches are implemented as the
@@ -25,6 +26,19 @@ recorded as [`../../reference-images/palette.svg`](../../reference-images/palett
 | `06-approval-desk.jpeg` | 1440 × 900, full page | Approver desk with the human decision surface |
 | `07-login-mobile.jpeg` | 390 × 844, 2× scale | Mobile sign-in: card, inputs, action, footer and demo disclosure |
 | `08-register-mobile.jpeg` | 390 × 844, 2× scale | Mobile registration form |
+
+## 3D sign-in and registration guidance
+
+The sign-in scene is a dependency-free canvas constellation drawn from real 3D
+math: nodes on a Fibonacci sphere, perspective projection, depth shading and
+pointer parallax. It renders one static frame under reduced motion.
+
+| File | Viewport | What it shows |
+|---|---|---|
+| `login/login-3d-desktop.png` | 1440 × 1000 | 3D incident constellation behind the sign-in card, with the live `/api/health` version pill |
+| `login/login-3d-mobile.png` | 390 × 844, 2× scale | Mobile sign-in with the scene kept clear of the form |
+| `login/register-password-guidance.png` | 1440 × 1000 | Registration with `Surya@123`: the meter and checklist show the unmet length rule before submission |
+| `login/register-validation.png` | 1440 × 1000 | Client-side rejection with an inline `Password needs at least 10 characters` message, not an opaque payload error |
 
 ## Approval lifecycle
 

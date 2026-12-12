@@ -33,11 +33,11 @@ application under test. The deterministic E2E server used port 8010.
 
 | Suite | Command | Result |
 |---|---|---|
-| Backend | `python -m pytest tests -q` | **70 passed**, 3 warnings, 21.14 s (Phase 6 run) |
+| Backend | `python -m pytest tests -q` | **74 passed**, 3 warnings, 24.99 s (Phase 6 run) |
 | Frontend type check | `tsc -b` (inside `npm run build`) | **passed** |
-| Frontend production build | `npm run build` | **passed**, 6.08 s |
-| Frontend unit/component | `npm run test` | **15 passed** in 4 files, 6.39 s |
-| End-to-end | `npx playwright test` | **4 passed**, 21.7 s |
+| Frontend production build | `npm run build` | **passed**, 18.48 s |
+| Frontend unit/component | `npm run test` | **18 passed** in 4 files, 7.20 s |
+| End-to-end | `npx playwright test` | **5 passed**, 26.4 s |
 
 ### What the backend suite covers
 
@@ -56,7 +56,8 @@ application under test. The deterministic E2E server used port 8010.
 
 ### What the frontend suite covers
 
-- The reference-aligned sign-in entry point, demo-account disclosure and credential fill (`Login.test.tsx`)
+- The 3D sign-in entry point, demo-account disclosure and credential fill (`Login.test.tsx`)
+- Password policy feedback: a 9-character password is explained and blocked before any request, a compliant password scores "Strong", and the suggester emits a compliant value
 - Formatting helpers, domain components and the searchable job-title combobox
 - Five role dashboards with role-specific navigation
 - Every shared page, the in-app 404 and a real API 404
@@ -134,6 +135,19 @@ conditional database update; the full suite and a 6/6 stress loop pass.
 ### 4.4 Stale UI version
 
 The shell hard-coded `v3.0` while the API reported `4.0.0`. Both are now 5.0.0.
+
+### 4.5 Opaque registration validation
+
+A real registration attempt with the password `Surya@123` failed with
+`Request failed — The request payload is invalid.` The password is 9 characters
+while `RegisterRequest` requires at least 10, so the API correctly returned 422
+with `fields[0].loc = body.password`, but the interface discarded the field
+detail. Fixed at three layers: the backend validation handler now returns
+`Password must be at least 10 characters long.` while preserving the
+`validation_error` code and `fields`, the form maps server field errors inline,
+and the client blocks invalid passwords before sending, with a live policy meter
+and rule checklist. Regression tests cover the backend message and the
+frontend block (`Login.test.tsx`, `test_auth.py`).
 
 ## 5. Migrations
 

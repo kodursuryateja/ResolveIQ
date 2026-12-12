@@ -31,12 +31,15 @@ colours and forms) remains coherent with the new sign-in experience.
 |---|---|
 | **Sign-in** | Centred card, "Welcome back", dark navy action, "Secure enterprise workspace" footer |
 | **Palette** | Deep Storm `#1E293B`, Storm Gray `#344054`, Steel Blue `#7EA5C7`, Pale Sky `#DCEAF7`, Cloud White `#F8FAFC` |
+| **3D sign-in scene** | Dependency-free canvas constellation: 46 depth-sorted nodes on a Fibonacci sphere, perspective projection, depth shading and pointer parallax |
+| **Registration guidance** | Live password meter, rule checklist, one-click strong-password suggestion and inline field errors |
+| **Honest status** | Sign-in shows the real `/api/health` state and version rather than decorative telemetry |
 | **Approval Center** | Requester-aware queue and detail, immutable decision history, Approve / Reject / Request Changes |
 | **Notifications** | Persistent per-recipient decision notifications with unread badge, bell menu, inbox and SSE delivery |
 | **Responsive** | Desktop and 390 px mobile layouts verified; registration and demo accounts remain fully usable |
-| **Frontend** | TypeScript + Vite build passed; **15 Vitest tests passed** (4 files, incl. the login screen) |
-| **Backend / E2E** | **73 backend tests** passed (incl. approval notification scenarios A–F); **5 Playwright journeys** passed |
-| **UI evidence** | 18 Phase 6 screenshots in [`docs/screenshots/phase-6/`](docs/screenshots/phase-6/) (auth, approvals, notifications) |
+| **Frontend** | TypeScript + Vite build passed; **18 Vitest tests passed** (4 files, incl. the login screen) |
+| **Backend / E2E** | **74 backend tests** passed (incl. approval notification scenarios A–F and friendly validation); **5 Playwright journeys** passed |
+| **UI evidence** | 22 Phase 6 screenshots in [`docs/screenshots/phase-6/`](docs/screenshots/phase-6/) (auth incl. the 3D scene, approvals, notifications) |
 | **Release** | Application/API version **6.0.0**, shell footer **v6.0** |
 
 Full evidence: [`docs/FINAL_VERIFICATION.md`](docs/FINAL_VERIFICATION.md) and
@@ -335,18 +338,18 @@ non-sensitive runtime values.
 ## Testing
 
 ```bash
-# Backend — 73 tests (auth, RBAC, tenancy, lifecycle, RAG, workflow,
+# Backend — 74 tests (auth, RBAC, tenancy, lifecycle, RAG, workflow,
 # approval and notification delivery, verification, evaluation, job titles,
 # model reliability, concurrent execution, metrics and integrity regressions)
 cd backend
 python -m pytest tests -q
 
-# Frontend unit/component - 15 tests, then a production build
+# Frontend unit/component - 18 tests, then a production build
 cd frontend
 npm test
 npm run build
 
-# End-to-end — 4 Playwright journeys against the real API
+# End-to-end - 5 Playwright journeys against the real API
 # Option A: let Playwright boot its deterministic server on :8000
 npx playwright test
 # Option B: point it at an already-running server
@@ -385,6 +388,13 @@ stores every run. Metrics are computed from actual persisted output:
 | Sign in | Administrator dashboard |
 |---|---|
 | ![Reference-aligned sign-in](docs/screenshots/phase-6/01-login.jpeg) | ![Admin dashboard](docs/screenshots/phase-6/04-dashboard-admin.jpeg) |
+
+| 3D sign-in scene | Registration guidance catches a short password |
+|---|---|
+| ![3D constellation sign-in](docs/screenshots/phase-6/login/login-3d-desktop.png) | ![Inline password guidance](docs/screenshots/phase-6/login/register-validation.png) |
+
+The login captures are produced by `frontend/scripts/capture-phase6-login.mjs`
+against a running build, so they can be reproduced rather than hand-edited.
 
 | Approval Center with requester identity | Decision notification for the requester |
 |---|---|
