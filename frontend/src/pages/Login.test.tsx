@@ -92,6 +92,11 @@ describe("login screen", () => {
     fireEvent.click(screen.getByRole("button", { name: /Ava Mensah/i }));
     expect(screen.getByLabelText("Work email")).toHaveValue("admin@resolveiq.demo");
     expect(screen.getByLabelText("Password")).toHaveValue("ResolveIQ!2026");
+
+    // The transfer is visible: the chooser collapses and a confirmation names
+    // the account whose credentials are now in the form.
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(await screen.findByRole("status")).toHaveTextContent(/Ava Mensah.*credentials are filled in/i);
   });
 
   it("explains a weak password instead of sending an opaque request", async () => {

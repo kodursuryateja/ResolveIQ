@@ -46,7 +46,7 @@ export function PasswordMeter({ password }: { password: string }) {
   const meta = complete && hasSymbol ? SCORE_META[4] : SCORE_META[met];
 
   return (
-    <div className="mt-2 rounded-lg border border-border/80 bg-ice/60 px-3 py-2.5">
+    <div className="mt-2 rounded-lg border border-white/55 bg-white/40 px-3 py-2.5 backdrop-blur-sm">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1" aria-hidden>
           {[0, 1, 2, 3].map((i) => (
@@ -54,7 +54,7 @@ export function PasswordMeter({ password }: { password: string }) {
               key={i}
               className={cn(
                 "h-1.5 w-7 rounded-full transition-colors duration-300",
-                i < met ? meta.tone : "bg-slate-200",
+                i < met ? meta.tone : "bg-white/80 ring-1 ring-inset ring-slate-300/40",
               )}
             />
           ))}
@@ -73,13 +73,13 @@ export function PasswordMeter({ password }: { password: string }) {
             key={rule.id}
             className={cn(
               "flex items-center gap-1 text-[10.5px]",
-              rule.ok ? "text-success" : rule.optional ? "text-slate-400" : "text-slate-500",
+              rule.ok ? "text-success" : rule.optional ? "text-storm/70" : "text-storm/85",
             )}
           >
             {rule.ok ? (
               <Check className="h-3 w-3 shrink-0" aria-hidden />
             ) : (
-              <Circle className="h-2.5 w-2.5 shrink-0 text-slate-300" aria-hidden />
+              <Circle className="h-2.5 w-2.5 shrink-0 text-storm/35" aria-hidden />
             )}
             <span>{rule.label}</span>
             <span className="sr-only">{rule.ok ? "(met)" : "(not met)"}</span>

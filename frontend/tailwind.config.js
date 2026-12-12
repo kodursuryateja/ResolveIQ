@@ -61,10 +61,31 @@ export default {
         shimmer: {
           "100%": { transform: "translateX(100%)" },
         },
+        "credential-glow": {
+          "0%": {
+            boxShadow:
+              "0 0 0 0 rgba(126,165,199,0), 0 36px 100px -32px rgba(2,8,20,0.9)",
+          },
+          "35%": {
+            boxShadow:
+              "0 0 0 7px rgba(126,165,199,0.22), 0 36px 100px -32px rgba(2,8,20,0.9)",
+          },
+          "100%": {
+            boxShadow:
+              "0 0 0 0 rgba(126,165,199,0), 0 36px 100px -32px rgba(2,8,20,0.9)",
+          },
+        },
+        "field-fill": {
+          "0%": { backgroundColor: "rgba(255,255,255,0.8)", borderColor: "rgba(255,255,255,0.7)" },
+          "35%": { backgroundColor: "rgba(220,234,247,0.95)", borderColor: "rgba(126,165,199,0.9)" },
+          "100%": { backgroundColor: "rgba(255,255,255,0.8)", borderColor: "rgba(255,255,255,0.7)" },
+        },
       },
       animation: {
         "pulse-soft": "pulse-soft 2s ease-in-out infinite",
         "slide-up": "slide-up 0.25s ease-out both",
+        "credential-glow": "credential-glow 1.1s ease-out",
+        "field-fill": "field-fill 1.4s ease-out",
       },
     },
   },

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   Activity,
   AlertTriangle,
@@ -76,6 +76,7 @@ const ROLE_LABEL: Record<string, string> = {
 export function LoginPage() {
   const { login, register, session } = useAuth();
   const navigate = useNavigate();
+  const prefersReduced = useReducedMotion();
   const [mode, setMode] = useState<Mode>("signin");
   // Never pre-fill credentials: the demonstration chooser (server-provided and
   // clearly labelled) is the only place demo passwords are offered.
@@ -95,8 +96,12 @@ export function LoginPage() {
   const [orgs, setOrgs] = useState<DemoOrg[]>([]);
   const [demoOpen, setDemoOpen] = useState(false);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
+  const [filledAccount, setFilledAccount] = useState<DemoAccount | null>(null);
+  const [credentialFlash, setCredentialFlash] = useState(0);
   const [health, setHealth] = useState<{ version?: string; status?: string } | null>(null);
   const tiltRef = useRef<HTMLDivElement>(null);
+  const flashTimer = useRef<number | null>(null);
+  const fillNoticeTimer = useRef<number | null>(null);
 
   useEffect(() => {
     if (session) navigate("/", { replace: true });
@@ -128,6 +133,14 @@ export function LoginPage() {
     };
   }, []);
 
+  useEffect(
+    () => () => {
+      if (flashTimer.current) window.clearTimeout(flashTimer.current);
+      if (fillNoticeTimer.current) window.clearTimeout(fillNoticeTimer.current);
+    },
+    [],
+  );
+
   const grouped = useMemo(() => {
     const map = new Map<string, DemoAccount[]>();
     for (const account of accounts) {
@@ -143,6 +156,7 @@ export function LoginPage() {
     setError(null);
     setFieldErrors({});
     setNotice(null);
+    clearFilledAccount();
 
     if (mode === "register") {
       // Validate locally first so the user never sees an opaque server error
@@ -259,7 +273,45 @@ export function LoginPage() {
     }
   };
 
-  const fieldClass = "h-11 rounded-lg border-border/90 bg-white pl-10 text-[13.5px] shadow-sm";
+  const clearFilledAccount = () => {
+    setFilledAccount(null);
+    if (fillNoticeTimer.current) {
+      window.clearTimeout(fillNoticeTimer.current);
+      fillNoticeTimer.current = null;
+    }
+  };
+
+  /**
+   * Fill the sign-in form from a demonstration account and make the transfer
+   * visible: the card glows, both fields flash, the chooser collapses, focus
+   * moves to the email field and a short confirmation appears.
+   */
+  const applyDemoAccount = (account: DemoAccount) => {
+    setMode("signin");
+    setEmail(account.email);
+    setPassword(account.password);
+    setError(null);
+    setFieldErrors({});
+    setCapsLock(false);
+    setNotice(null);
+    setDemoOpen(false);
+    setFilledAccount(account);
+    setCredentialFlash((value) => value + 1);
+
+    if (flashTimer.current) window.clearTimeout(flashTimer.current);
+    flashTimer.current = window.setTimeout(() => setCredentialFlash(0), 1500);
+    if (fillNoticeTimer.current) window.clearTimeout(fillNoticeTimer.current);
+    fillNoticeTimer.current = window.setTimeout(() => setFilledAccount(null), 5200);
+
+    const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    window.requestAnimationFrame(() => {
+      tiltRef.current?.scrollIntoView?.({ behavior: reduceMotion ? "auto" : "smooth", block: "center" });
+      document.getElementById("email")?.focus({ preventScroll: true });
+    });
+  };
+
+  const fieldClass =
+    "h-11 rounded-lg border-white/70 bg-white/80 pl-10 text-[13.5px] text-storm shadow-sm backdrop-blur-sm transition-colors placeholder:text-slate-400/90 focus:border-steel/80 focus:bg-white/95";
 
   return (
     <div
@@ -303,8 +355,24 @@ export function LoginPage() {
           className="transition-transform duration-300 ease-out [transform-style:preserve-3d]"
           style={{ transform: "perspective(1200px)" }}
         >
-        <div className="overflow-hidden rounded-[26px] border border-white/25 bg-cloud shadow-[0_32px_90px_-28px_rgba(0,0,0,0.72)]">
-          <div className="px-6 pb-6 pt-8 sm:px-8 sm:pb-7">
+        <div className={cn("relative overflow-hidden rounded-[26px] border border-white/60 bg-white/[0.6] shadow-[0_40px_110px_-32px_rgba(2,8,20,0.95),inset_0_1px_0_rgba(255,255,255,0.65)] ring-1 ring-inset ring-white/35 backdrop-blur-xl backdrop-saturate-150", credentialFlash > 0 && "animate-credential-glow")}>
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-0 bg-[linear-gradient(150deg,rgba(255,255,255,0.32),rgba(255,255,255,0.04)_45%,rgba(220,234,247,0.06))]"
+          />
+          <div
+            aria-hidden
+            className="pointer-events-none absolute -left-28 -top-36 h-72 w-80 rotate-[24deg] rounded-full bg-white/25 blur-3xl"
+          />
+          <div
+            aria-hidden
+            className="pointer-events-none absolute -bottom-24 -right-20 h-56 w-56 rounded-full bg-steel/20 blur-3xl"
+          />
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-white/95 to-transparent"
+          />
+          <div className="relative px-6 pb-6 pt-8 sm:px-8 sm:pb-7">
             <div className="flex flex-col items-center text-center">
               <img
                 src="/assets/brand-mark.svg"
@@ -312,7 +380,7 @@ export function LoginPage() {
                 className="h-12 w-12 rounded-2xl shadow-lg shadow-storm-deep/20 ring-1 ring-storm/10"
               />
               <p className="mt-3 text-[18px] font-semibold leading-none tracking-tight text-storm-deep">ResolveIQ</p>
-              <p className="mt-2 text-[9.5px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+              <p className="mt-2 text-[9.5px] font-semibold uppercase tracking-[0.18em] text-storm/80">
                 Agentic incident intelligence
               </p>
             </div>
@@ -321,7 +389,7 @@ export function LoginPage() {
               <h1 className="text-[26px] font-semibold tracking-tight text-storm-deep">
                 {mode === "signin" ? "Welcome back" : "Create your account"}
               </h1>
-              <p className="mt-1.5 text-[13px] leading-relaxed text-slate-500">
+              <p className="mt-1.5 text-[13px] leading-relaxed text-storm">
                 {mode === "signin"
                   ? "Sign in to your secure enterprise workspace."
                   : "Register a business workspace account in a few steps."}
@@ -329,7 +397,7 @@ export function LoginPage() {
             </div>
 
             <div
-              className="mt-6 grid grid-cols-2 gap-1 rounded-xl border border-border/80 bg-ice/85 p-1"
+              className="mt-6 grid grid-cols-2 gap-1 rounded-xl border border-white/50 bg-white/30 p-1 backdrop-blur-sm"
               role="tablist"
               aria-label="Authentication mode"
             >
@@ -350,16 +418,17 @@ export function LoginPage() {
                     setFieldErrors({});
                     setNotice(null);
                     setCapsLock(false);
+                    clearFilledAccount();
                     setEmail("");
                     setPassword("");
                     setJobTitleId(null);
                     setCustomJobTitle("");
                   }}
                   className={cn(
-                    "inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-[12.5px] font-medium transition-colors",
+                    "inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-[12.5px] font-medium transition-all",
                     mode === key
-                      ? "bg-white text-storm-deep shadow-card ring-1 ring-border/70"
-                      : "text-slate-500 hover:bg-white/60 hover:text-storm",
+                      ? "bg-white/95 text-storm-deep shadow-card ring-1 ring-white/70"
+                      : "text-storm/85 hover:bg-white/55 hover:text-storm",
                   )}
                 >
                   {icon}
@@ -382,7 +451,7 @@ export function LoginPage() {
                     autoComplete="name"
                     placeholder="Jordan Lee"
                     className={cn(
-                      "h-11 rounded-lg text-[13.5px]",
+                      "h-11 rounded-lg border-white/70 bg-white/80 text-[13.5px] shadow-sm backdrop-blur-sm focus:bg-white/95",
                       fieldErrors.name && "border-critical/70 bg-red-50/40 focus:ring-critical/20",
                     )}
                     aria-invalid={Boolean(fieldErrors.name)}
@@ -409,9 +478,14 @@ export function LoginPage() {
                     onChange={(e) => {
                       setEmail(e.target.value);
                       clearFieldError("email");
+                      clearFilledAccount();
                     }}
                     placeholder="you@company.com"
-                    className={cn(fieldClass, fieldErrors.email && "border-critical/70 bg-red-50/40 focus:ring-critical/20")}
+                    className={cn(
+                      fieldClass,
+                      credentialFlash > 0 && "animate-field-fill",
+                      fieldErrors.email && "border-critical/70 bg-red-50/40 focus:ring-critical/20",
+                    )}
                     aria-invalid={Boolean(fieldErrors.email)}
                     aria-describedby={fieldErrors.email ? "email-error" : undefined}
                     required
@@ -441,6 +515,7 @@ export function LoginPage() {
                     onChange={(e) => {
                       setPassword(e.target.value);
                       clearFieldError("password");
+                      clearFilledAccount();
                     }}
                     onKeyDown={capsLockHandler}
                     onKeyUp={capsLockHandler}
@@ -449,6 +524,7 @@ export function LoginPage() {
                     className={cn(
                       fieldClass,
                       "pr-11",
+                      credentialFlash > 0 && "animate-field-fill",
                       fieldErrors.password && "border-critical/70 bg-red-50/40 focus:ring-critical/20",
                     )}
                     aria-invalid={Boolean(fieldErrors.password)}
@@ -478,7 +554,7 @@ export function LoginPage() {
                 ) : null}
                 {mode === "register" ? (
                   <div className="mt-1 flex items-center justify-between gap-2">
-                    <span className="text-[10.5px] text-slate-400">Use a unique passphrase.</span>
+                    <span className="text-[10.5px] text-storm/70">Use a unique passphrase.</span>
                     <button
                       type="button"
                       onClick={suggestPassword}
@@ -510,7 +586,7 @@ export function LoginPage() {
                           clearFieldError("organization_code");
                         }}
                         className={cn(
-                          "h-11 rounded-lg text-[13.5px]",
+                          "h-11 rounded-lg border-white/70 bg-white/80 text-[13.5px] shadow-sm backdrop-blur-sm focus:bg-white/95",
                           fieldErrors.organization_code && "border-critical/70 bg-red-50/40",
                         )}
                         aria-invalid={Boolean(fieldErrors.organization_code)}
@@ -532,7 +608,7 @@ export function LoginPage() {
                         }}
                         placeholder="Organisation join code"
                         className={cn(
-                          "h-11 rounded-lg text-[13.5px]",
+                          "h-11 rounded-lg border-white/70 bg-white/80 text-[13.5px] shadow-sm backdrop-blur-sm focus:bg-white/95",
                           fieldErrors.organization_code && "border-critical/70 bg-red-50/40",
                         )}
                         aria-invalid={Boolean(fieldErrors.organization_code)}
@@ -605,7 +681,7 @@ export function LoginPage() {
               </Button>
             </form>
 
-            <div className="mt-6 flex items-center justify-center gap-2 border-t border-border/80 pt-4 text-[11px] font-medium text-slate-500">
+            <div className="mt-6 flex items-center justify-center gap-2 border-t border-white/45 pt-4 text-[11px] font-medium text-storm/80">
               <ShieldCheck className="h-3.5 w-3.5 text-steel-dark" />
               Secure enterprise workspace
             </div>
@@ -613,7 +689,7 @@ export function LoginPage() {
         </div>
 
         {accounts.length > 0 ? (
-          <div className="mt-4 overflow-hidden rounded-2xl border border-white/20 bg-white/95 shadow-[0_20px_60px_-24px_rgba(0,0,0,0.55)] backdrop-blur">
+          <div className="mt-4 overflow-hidden rounded-2xl border border-white/45 bg-white/[0.66] shadow-[0_24px_70px_-28px_rgba(2,8,20,0.85)] ring-1 ring-inset ring-white/30 backdrop-blur-xl backdrop-saturate-150">
             <button
               type="button"
               onClick={() => setDemoOpen((v) => !v)}
@@ -630,14 +706,14 @@ export function LoginPage() {
               />
             </button>
             {demoOpen ? (
-              <div className="space-y-3 border-t border-border/70 px-4 py-3">
-                <p className="text-[11px] leading-relaxed text-slate-500">
+              <div className="animate-slide-up space-y-3 border-t border-white/50 px-4 py-3">
+                <p className="text-[11px] leading-relaxed text-storm/85">
                   Fictional tenants and users for review. Credentials are never reused in production. Use the
                   organisation codes shown to try self-registration.
                 </p>
                 {grouped.map(([orgName, rows]) => (
                   <div key={orgName}>
-                    <p className="mb-1.5 flex items-center gap-1 text-[10.5px] font-semibold uppercase tracking-wide text-slate-500">
+                    <p className="mb-1.5 flex items-center gap-1 text-[10.5px] font-semibold uppercase tracking-wide text-storm/80">
                       <Building2 className="h-3 w-3" /> {orgName}
                     </p>
                     <div className="space-y-1">
@@ -645,19 +721,19 @@ export function LoginPage() {
                         <button
                           key={account.email}
                           type="button"
-                          onClick={() => {
-                            setMode("signin");
-                            setEmail(account.email);
-                            setPassword(account.password);
-                            setError(null);
-                          }}
-                          className="flex w-full items-center justify-between gap-2 rounded-lg border border-transparent bg-white px-2.5 py-1.5 text-left transition-colors hover:border-steel/40 hover:bg-ice/60"
+                          onClick={() => applyDemoAccount(account)}
+                          className={cn(
+                            "flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-left transition-all hover:border-steel/40 hover:bg-white/90 active:scale-[0.99]",
+                            filledAccount?.email === account.email
+                              ? "border-steel/50 bg-sky-pale/70"
+                              : "border-transparent bg-white/60",
+                          )}
                         >
                           <span className="min-w-0">
                             <span className="block truncate text-[11.5px] font-medium text-storm">
                               {account.name}
                             </span>
-                            <span className="block truncate text-[10px] text-slate-500">{account.title}</span>
+                            <span className="block truncate text-[10px] text-storm/80">{account.title}</span>
                           </span>
                           <span className="flex shrink-0 items-center gap-1 rounded bg-sky-pale px-1.5 py-0.5 text-[9.5px] font-semibold uppercase text-storm">
                             {ROLE_LABEL[account.role] ?? account.role}
@@ -669,8 +745,8 @@ export function LoginPage() {
                   </div>
                 ))}
                 {orgs.length > 0 ? (
-                  <div className="rounded-lg bg-ice px-2.5 py-2">
-                    <p className="text-[10.5px] font-medium text-slate-600">Join codes · click to copy</p>
+                  <div className="rounded-lg bg-white/45 px-2.5 py-2 ring-1 ring-white/45">
+                    <p className="text-[10.5px] font-medium text-storm/80">Join codes · click to copy</p>
                     <div className="mt-1 flex flex-wrap gap-1.5">
                       {orgs.map((org) => (
                         <button
@@ -678,7 +754,7 @@ export function LoginPage() {
                           type="button"
                           onClick={() => copyJoinCode(org.registration_code)}
                           title="Copy join code"
-                          className="mono inline-flex items-center gap-1 rounded bg-white px-1.5 py-0.5 text-[10px] text-storm ring-1 ring-border/70 transition-colors hover:bg-cloud hover:ring-steel/40"
+                          className="mono inline-flex items-center gap-1 rounded bg-white/90 px-1.5 py-0.5 text-[10px] text-storm ring-1 ring-white/70 transition-colors hover:bg-white hover:ring-steel/40"
                         >
                           {org.registration_code}
                           {copiedCode === org.registration_code ? (
@@ -698,6 +774,31 @@ export function LoginPage() {
         ) : null}
         </div>
       </motion.div>
+
+      <AnimatePresence>
+        {filledAccount ? (
+          <motion.div
+            key={filledAccount.email}
+            role="status"
+            aria-live="polite"
+            initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 16, scale: 0.97 }}
+            animate={prefersReduced ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
+            exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.97 }}
+            transition={{ duration: 0.26, ease: "easeOut" }}
+            className="fixed inset-x-4 bottom-6 z-30 mx-auto flex max-w-[380px] items-center gap-2.5 rounded-xl border border-white/15 bg-storm-deep/90 px-3.5 py-2.5 text-[12px] text-sky-pale shadow-lift backdrop-blur-xl"
+          >
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-400/15 text-emerald-300 ring-1 ring-emerald-400/40">
+              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
+            </span>
+            <span className="min-w-0">
+              <span className="block truncate font-medium">
+                {filledAccount.name}&rsquo;s credentials are filled in
+              </span>
+              <span className="block text-[10.5px] text-sky-pale/70">Review the email and press Sign in.</span>
+            </span>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
     </div>
   );
 }
