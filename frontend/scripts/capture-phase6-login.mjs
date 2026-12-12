@@ -55,6 +55,17 @@ try {
   await page.getByRole("button", { name: /Create business account/i }).click();
   await page.waitForTimeout(500);
   await shot(page, "register-validation");
+
+  // Choosing a demonstration account visibly transfers its credentials into
+  // the sign-in form: the card glows, the fields flash and a confirmation
+  // names the account whose credentials are now filled in.
+  await page.goto(`${base}/login`);
+  await settle(page);
+  await page.getByRole("button", { name: /Explore demonstration accounts/i }).click();
+  await page.waitForTimeout(350);
+  await page.getByRole("button", { name: /Ava Mensah/i }).click();
+  await page.waitForTimeout(300);
+  await shot(page, "demo-account-filled");
   await desktop.close();
 
   const mobile = await browser.newContext({

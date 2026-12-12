@@ -31,14 +31,17 @@ recorded as [`../../reference-images/palette.svg`](../../reference-images/palett
 
 The sign-in scene is a dependency-free canvas constellation drawn from real 3D
 math: nodes on a Fibonacci sphere, perspective projection, depth shading and
-pointer parallax. It renders one static frame under reduced motion.
+pointer parallax. It renders one static frame under reduced motion. The form sits
+on a frosted-glass card with a top highlight and sheen so the scene reads through
+without hurting contrast.
 
 | File | Viewport | What it shows |
 |---|---|---|
-| `login/login-3d-desktop.png` | 1440 × 1000 | 3D incident constellation behind the sign-in card, with the live `/api/health` version pill |
-| `login/login-3d-mobile.png` | 390 × 844, 2× scale | Mobile sign-in with the scene kept clear of the form |
+| `login/login-3d-desktop.png` | 1440 × 1000 | 3D incident constellation behind the frosted-glass sign-in card, with the live `/api/health` version pill |
+| `login/login-3d-mobile.png` | 390 × 844, 2× scale | Mobile sign-in with the glass card and scene kept clear of the form |
 | `login/register-password-guidance.png` | 1440 × 1000 | Registration with `Surya@123`: the meter and checklist show the unmet length rule before submission |
 | `login/register-validation.png` | 1440 × 1000 | Client-side rejection with an inline `Password needs at least 10 characters` message, not an opaque payload error |
+| `login/demo-account-filled.png` | 1440 × 1000 | After clicking Ava Mensah: both fields filled, chooser collapsed and a toast confirming the credentials are in the form |
 
 ## Approval lifecycle
 

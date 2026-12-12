@@ -21,17 +21,20 @@ recommendation as an executed or verified fix unless the backend can prove it.
 
 ## Release 6.0.0 — reference-aligned interface
 
-The final phase aligns the product with the supplied design reference: a centred
-Cloud White card floating over a Deep Storm network field, with Steel Blue
-signal lines and Pale Sky detail. The five-swatch palette is implemented as the
-application's design tokens, so the whole product (navigation, cards, status
-colours and forms) remains coherent with the new sign-in experience.
+The final phase aligns the product with the supplied design reference: a
+frosted-glass card floating over a Deep Storm network field and 3D
+constellation, with Steel Blue signal lines and Pale Sky detail. The five-swatch
+palette is implemented as the application's design tokens, so the whole product
+(navigation, cards, status colours and forms) remains coherent with the new
+sign-in experience.
 
 | Evidence | Result |
 |---|---|
-| **Sign-in** | Centred card, "Welcome back", dark navy action, "Secure enterprise workspace" footer |
+| **Sign-in** | Centred frosted-glass card, "Welcome back", dark navy action, "Secure enterprise workspace" footer |
 | **Palette** | Deep Storm `#1E293B`, Storm Gray `#344054`, Steel Blue `#7EA5C7`, Pale Sky `#DCEAF7`, Cloud White `#F8FAFC` |
 | **3D sign-in scene** | Dependency-free canvas constellation: 46 depth-sorted nodes on a Fibonacci sphere, perspective projection, depth shading and pointer parallax |
+| **Glass surface** | Translucent white card with saturated backdrop blur, top highlight and sheen; labels keep their contrast over the dark scene |
+| **Demo hand-off** | Clicking a demonstration account glows the card, flashes both fields, collapses the chooser, focuses the email field and confirms the filled account |
 | **Registration guidance** | Live password meter, rule checklist, one-click strong-password suggestion and inline field errors |
 | **Honest status** | Sign-in shows the real `/api/health` state and version rather than decorative telemetry |
 | **Approval Center** | Requester-aware queue and detail, immutable decision history, Approve / Reject / Request Changes |
@@ -217,7 +220,8 @@ Demo users and the labelled credential chooser only exist when
 `SEED_DEMO_USERS=true` (as shipped for the review stack). Set it to `false` —
 mandatory before handling real data — and the account-listing endpoint returns
 nothing. The login form never pre-fills credentials; choosing a demo account is
-an explicit click.
+an explicit click, and the hand-off is confirmed by a card glow, field flash,
+collapsed chooser, focused email field and a short status toast.
 
 ---
 
@@ -392,6 +396,10 @@ stores every run. Metrics are computed from actual persisted output:
 | 3D sign-in scene | Registration guidance catches a short password |
 |---|---|
 | ![3D constellation sign-in](docs/screenshots/phase-6/login/login-3d-desktop.png) | ![Inline password guidance](docs/screenshots/phase-6/login/register-validation.png) |
+
+| Demo credential hand-off | Mobile glass card |
+|---|---|
+| ![Demo account credentials filled](docs/screenshots/phase-6/login/demo-account-filled.png) | ![Mobile sign-in](docs/screenshots/phase-6/login/login-3d-mobile.png) |
 
 The login captures are produced by `frontend/scripts/capture-phase6-login.mjs`
 against a running build, so they can be reproduced rather than hand-edited.

@@ -56,7 +56,7 @@ application under test. The deterministic E2E server used port 8010.
 
 ### What the frontend suite covers
 
-- The 3D sign-in entry point, demo-account disclosure and credential fill (`Login.test.tsx`)
+- The 3D sign-in entry point, demo-account disclosure and credential fill (`Login.test.tsx`), including the visible hand-off: the chooser collapses and a status names the account whose credentials are now in the form
 - Password policy feedback: a 9-character password is explained and blocked before any request, a compliant password scores "Strong", and the suggester emits a compliant value
 - Formatting helpers, domain components and the searchable job-title combobox
 - Five role dashboards with role-specific navigation
@@ -186,20 +186,21 @@ reproduces with BuildKit's plain progress path.
 
 ### Phase 6 rebuild on the release tree
 
-The 6.0.0 image was rebuilt from the Phase 6 working tree with the same command
-(exit **0**, `resolveiq:local` = `sha256:8ff72b06a8ae`, 945 MB, non-root uid
-10001) and the running stack was recreated from it. Verification against
+The 6.0.0 image was rebuilt from the glass sign-in working tree with the same
+command (exit **0**, `resolveiq:local` = `sha256:4704b8294c51`, 945 MB, non-root
+uid 10001) and the running stack was recreated from it. Verification against
 <http://127.0.0.1:8002>:
 
 | Check | Result |
 |---|---|
-| Container | `defaultproject-app-1` healthy, `0.0.0.0:8002->8000/tcp`, image `sha256:8ff72b06a8ae` |
-| `/api/health` | `{"status":"ok","version":"6.0.0","database":"ok","llm_configured":true,...}` |
-| `/api/ready` | `{"ready":true,...}` — database, knowledge index, LLM, 7 tools |
-| `GET /` and `GET /login` | **200**, serving `assets/index-CKMTH3LY.js` |
+| Container | `defaultproject-app-1` healthy, `0.0.0.0:8002->8000/tcp`, image `sha256:4704b8294c51` |
+| `/api/health` | `{"status":"ok","version":"6.0.0","database":"ok","llm_configured":false,...}` (labelled deterministic fallback) |
+| `/api/ready` | `{"ready":true,...}` — database, knowledge index, deterministic fallback, 7 tools |
+| `GET /` and `GET /login` | **200**, serving `assets/index-DaQJAwSm.js` |
 | `GET /assets/login-background.svg` | **200**, 5,218 bytes |
 | API login | `admin@resolveiq.demo` → 200, role `admin`; 7 demo accounts listed |
-| Visual | Live 8002 sign-in screenshot matches the Phase 6 reference card |
+| Data preserved | 10 users and 11 investigations after recreate |
+| Visual | Live 8002 sign-in shows the frosted-glass card, 3D scene and demo credential hand-off; captures in `docs/screenshots/phase-6/login/` |
 
 ## 7. Backup and restore drill
 
@@ -222,14 +223,24 @@ snapshot, not data loss.
 
 ### Phase 6 reference alignment
 
-- The sign-in screen is a centred Cloud White card over a local Deep Storm
-  network artwork. It uses the five reference swatches exactly: Deep Storm
-  `#1E293B`, Storm Gray `#344054`, Steel Blue `#7EA5C7`, Pale Sky `#DCEAF7` and
-  Cloud White `#F8FAFC`.
-- Eight screenshots were captured from the running build by
+- The sign-in screen is a centred frosted-glass card over a local Deep Storm
+  network artwork and 3D constellation. It uses the five reference swatches
+  exactly: Deep Storm `#1E293B`, Storm Gray `#344054`, Steel Blue `#7EA5C7`,
+  Pale Sky `#DCEAF7` and Cloud White `#F8FAFC`. The translucent surface,
+  saturated backdrop blur and top highlight keep the dark scene visible while
+  preserving label contrast.
+- Choosing a demonstration account performs an explicit hand-off: the card
+  glows, both fields flash, the chooser collapses, focus moves to the email
+  field and a toast confirms that the named account's credentials are filled
+  in. Under `prefers-reduced-motion` the toast fades instead of sliding.
+- Eight Phase 6 screenshots were captured from the running build by
   `frontend/scripts/capture-phase6.mjs` into `docs/screenshots/phase-6/`:
   desktop sign-in, expanded demo accounts, registration, administrator and
   responder dashboards, approval desk, and 390 px mobile sign-in/registration.
+  Five additional login captures — desktop glass/3D, mobile, password guidance,
+  inline validation and the demo credential hand-off — are produced by
+  `frontend/scripts/capture-phase6-login.mjs` into
+  `docs/screenshots/phase-6/login/`.
 - The demo-account chooser, registration form, role-request guidance, password
   visibility toggle and API error/notice regions are all still present and
   functional.

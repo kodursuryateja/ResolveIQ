@@ -11,11 +11,11 @@ host port `8002`.
 ## Summary
 
 Phase 6 implements the supplied interface reference. The sign-in surface is now
-a centred Cloud White card over a Deep Storm network field, using the exact
-five-swatch palette (Deep Storm `#1E293B`, Storm Gray `#344054`, Steel Blue
-`#7EA5C7`, Pale Sky `#DCEAF7`, Cloud White `#F8FAFC`). Registration, demo-account
-access and every existing workflow remain intact; the change is visual, and the
-release version is **6.0.0**.
+a centred frosted-glass card over a Deep Storm network field and 3D
+constellation, using the exact five-swatch palette (Deep Storm `#1E293B`, Storm
+Gray `#344054`, Steel Blue `#7EA5C7`, Pale Sky `#DCEAF7`, Cloud White
+`#F8FAFC`). Registration, demo-account access and every existing workflow remain
+intact; the change is visual, and the release version is **6.0.0**.
 
 Phase 5 was the final integration and verification phase. It added an
 authoritative Alembic migration path, repaired a cross-investigation checkpoint
@@ -54,6 +54,14 @@ sphere, an edge graph, perspective projection, depth-based shading and
 pointer/tilt parallax. It renders a single static frame under
 `prefers-reduced-motion` or on coarse pointers, pauses while the tab is hidden
 and caps device pixel ratio at 2, so it costs nothing on low-power devices.
+
+The sign-in card is frosted glass: a translucent white surface, saturated
+backdrop blur, a top highlight and a soft internal sheen, tuned so the dark
+scene reads through without reducing label contrast. Choosing a demonstration
+account transfers its credentials with a visible transition — the card glows,
+both inputs flash, the chooser collapses, focus moves to the email field and a
+confirmation toast names the account that is now filled in. The animation
+degrades to a simple fade under `prefers-reduced-motion`.
 
 Registration now explains policy instead of failing opaque. A live meter
 (`frontend/src/components/PasswordMeter.tsx`) mirrors the backend rule
@@ -140,14 +148,16 @@ explanatory READMEs instead of fabricated images.
 
 ### Phase 6 interface details
 
-- The sign-in card is centred at 420 px, with a 26 px radius and a deep shadow,
-  over a generated SVG network field (`frontend/public/assets/login-background.svg`).
-- Inputs use Cloud White surfaces, Pale Sky borders and Steel Blue focus rings;
-  the primary action is Deep Storm with a white label.
+- The sign-in card is centred at 420 px, with a 26 px radius, translucent glass
+  surface and a deep shadow, over a generated SVG network field
+  (`frontend/public/assets/login-background.svg`) and the 3D constellation.
+- Inputs use translucent Cloud White surfaces, Pale Sky borders and Steel Blue
+  focus rings; the primary action is Deep Storm with a white label.
 - The five reference swatches are already the canonical Tailwind tokens
   (`storm.deep`, `storm.DEFAULT`, `steel.DEFAULT`, `sky.pale`, `cloud`).
 - `frontend/src/pages/Login.test.tsx` asserts the heading, labels, tabs, secure
-  footer, demo-account disclosure and credential fill.
+  footer, demo-account disclosure, credential fill and the confirmation that the
+  chooser collapses and names the filled account.
 - Mobile layout verified at 390 x 844; no control is hidden or disabled by the
   redesign.
 
