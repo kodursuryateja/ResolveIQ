@@ -69,3 +69,22 @@ def test_rbac_blocks_customer_from_deciding_approvals(client, tokens):
 def test_settings_requires_permission(client, tokens):
     assert client.get("/api/settings", headers=tokens["vendor"]).status_code == 403
     assert client.get("/api/settings", headers=tokens["admin"]).status_code == 200
+
+
+def test_registration_validation_is_human_readable(client):
+    """A too-short password must explain the rule, not just say "invalid payload"."""
+    response = client.post(
+        "/api/auth/register",
+        json={
+            "name": "Surya Teja",
+            "email": "surya.registration@example.com",
+            "password": "Surya@123",
+            "organization_code": "RESOLVEIQ-NORTHWIND",
+            "job_title_id": "software_engineer",
+        },
+    )
+    assert response.status_code == 422
+    error = response.json()["error"]
+    assert error["code"] == "validation_error"
+    assert "10 characters" in error["message"]
+    assert error["fields"][0]["loc"] == "body.password"

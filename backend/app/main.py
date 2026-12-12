@@ -158,16 +158,50 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException):
 
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    errors = exc.errors()[:10]
+    fields = [
+        {"loc": ".".join(str(p) for p in e.get("loc", [])), "msg": e.get("msg")}
+        for e in errors
+    ]
+
+    field_labels = {
+        "name": "Full name",
+        "email": "Work email",
+        "password": "Password",
+        "organization_code": "Organisation",
+        "job_title_id": "Job title",
+        "custom_job_title": "Job title",
+        "title": "Job title",
+    }
+
+    def friendly(e: dict) -> str:
+        loc = ".".join(str(p) for p in e.get("loc", []))
+        key = loc.split(".")[-1]
+        label = field_labels.get(key, key.replace("_", " ").capitalize() or "Request")
+        msg = str(e.get("msg") or "is invalid")
+        if e.get("type") == "missing":
+            return f"{label} is required."
+        if e.get("type") == "string_too_short":
+            limit = (e.get("ctx") or {}).get("min_length")
+            if limit is not None:
+                return f"{label} must be at least {limit} characters long."
+        if e.get("type") == "string_too_long":
+            limit = (e.get("ctx") or {}).get("max_length")
+            if limit is not None:
+                return f"{label} must be {limit} characters or fewer."
+        if e.get("type") == "string_type":
+            return f"{label} must be text."
+        return f"{label}: {msg[0].lower() + msg[1:] if msg else 'is invalid'}."
+
+    message = friendly(errors[0]) if errors else "The request payload is invalid."
+
     return JSONResponse(
         status_code=422,
         content={
             "error": {
                 "code": "validation_error",
-                "message": "The request payload is invalid.",
-                "fields": [
-                    {"loc": ".".join(str(p) for p in e.get("loc", [])), "msg": e.get("msg")}
-                    for e in exc.errors()[:10]
-                ],
+                "message": message,
+                "fields": fields,
             },
             "request_id": request.headers.get("X-Request-ID"),
         },
