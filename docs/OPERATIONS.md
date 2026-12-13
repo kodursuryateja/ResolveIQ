@@ -174,14 +174,13 @@ curl -fsS http://127.0.0.1:8002/api/ready
 
 ## 5. Dependency security
 
-The shipped SPA no longer contains a known high-severity advisory:
-`react-router-dom` is `7.18.7`.
+The shipped SPA contains no known advisories: `react-router-dom` is `7.18.7`.
 
-`npm audit` still reports advisories in the **development** toolchain
-(`vitest` → `vite`/`esbuild`/`tinypool`/`vitest-node`). Those packages are not
-part of the production bundle or the Python image. The proposed remediation is a
-breaking Vitest major upgrade; it is tracked but was not applied without
-regression coverage. Re-check before a release:
+Release 6.1.0 upgraded the development toolchain to **Vite 8** (Rolldown),
+**Vitest 5** and `@vitejs/plugin-react` 6, which removed the six advisories that
+previously lived in `vitest` → `vite`/`esbuild`/`tinypool`/`vitest-node`.
+`npm audit` — with and without development dependencies — now reports **0
+vulnerabilities**. Re-check before a release:
 
 ```bash
 cd frontend
@@ -237,11 +236,18 @@ Verified exit 0 (945 MB, uid 10001). The image was started separately and passed
 health, readiness, SPA and login checks before promotion. Two consecutive builds
 succeeded.
 
-### Release 6.0.0 health
+### Release 6.1.0 health
 
 ```json
-{"status":"ok","version":"6.0.0","database":"ok","llm_configured":true,
+{"status":"ok","version":"6.1.0","database":"ok","llm_configured":false,
  "knowledge_backend":"chroma","active_workflows":0,"max_concurrent_workflows":4}
+```
+
+Readiness (`/api/ready`):
+
+```json
+{"ready":true,"checks":{"database":"ok","knowledge_index":"ok",
+ "llm":"not_configured (deterministic fallback)","tools":"7 registered"}}
 ```
 
 ### Known operational risks

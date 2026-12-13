@@ -1,6 +1,8 @@
 # Phase 6 screenshots — reference-aligned interface, approvals and notifications
 
-Captured on 2026-12-11 from the ResolveIQ 6.0.0 build by Playwright Chromium.
+Captured on 2026-12-11 from the ResolveIQ 6.0.0 build by Playwright Chromium; the
+authentication and 3D sign-in captures were regenerated on 2026-12-13 from the
+6.1.0 build.
 The authentication set is captured by `frontend/scripts/capture-phase6.mjs`; the
 3D sign-in and registration-guidance set by
 `frontend/scripts/capture-phase6-login.mjs`; the approval lifecycle and
@@ -41,7 +43,7 @@ without hurting contrast.
 | `login/login-3d-mobile.png` | 390 × 844, 2× scale | Mobile sign-in with the glass card and scene kept clear of the form |
 | `login/register-password-guidance.png` | 1440 × 1000 | Registration with `Surya@123`: the meter and checklist show the unmet length rule before submission |
 | `login/register-validation.png` | 1440 × 1000 | Client-side rejection with an inline `Password needs at least 10 characters` message, not an opaque payload error |
-| `login/demo-account-filled.png` | 1440 × 1000 | After clicking Ava Mensah: both fields filled, chooser collapsed and a toast confirming the credentials are in the form |
+| `login/demo-account-filled.png` | 1440 × 1000 | After clicking Ava Mensah: both fields filled, chooser collapsed and a v6.1.0 confirmation toast stating the credentials are in the form |
 
 ## Approval lifecycle
 

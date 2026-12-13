@@ -156,7 +156,10 @@ product; they are not claimed as live integrations.
 | P69 | Accessible and responsive authentication | labelled fields, focus rings, tab semantics, 390 px layout | component test + mobile screenshots `07-login-mobile`, `08-register-mobile` | Met |
 | P70 | No dead controls or placeholder screens | every control submits, reveals, switches or navigates; no placeholder copy added | code review + Playwright static-view journey | Met |
 | P71 | Final screenshots for the redesign | `frontend/scripts/capture-phase6.mjs` | 8 JPEGs in `docs/screenshots/phase-6/` with provenance README | Met |
-| P72 | Version, tests, docs and GitHub sync | version 6.0.0, README/BUILD_STATUS/CHANGELOG/traceability/verification/timeline docs | backend 70, frontend 15, build, Playwright 4; commit/push and CI recorded after the Phase 6 commit | Met |
+| P72 | Version, tests, docs and GitHub sync | version 6.1.0, README/BUILD_STATUS/CHANGELOG/traceability/verification/timeline docs | backend 79, frontend 18, build, Playwright 6; commit/push and CI recorded after the 6.1.0 commits | Met |
+| P73 | Close development-toolchain advisories | Vite 8 + Vitest 5 + plugin-react 6 | `npm audit` 0 (production and development); tsc, 18 Vitest tests and production build pass | Met |
+| P74 | Fail closed on production demo seeding | `backend/app/seed.py`, `backend/app/config.py`, `docker-compose.yml`, `.env.example` | `backend/tests/test_production_guards.py` (5 tests); Compose review stack opts in explicitly | Met |
+| P75 | Visible demo credential hand-off | `frontend/src/pages/Login.tsx` (`applyDemoAccount`) | Playwright journey asserts filled fields, collapsed chooser and confirmation toast; `demo-account-filled.png` | Met |
 
 ---
 
@@ -188,13 +191,15 @@ product; they are not claimed as live integrations.
   push is verified by comparing `git rev-parse HEAD` with
   `git ls-remote origin refs/heads/main`; no force-push was used.
 - **Dependencies**: the shipped React Router advisory was resolved by upgrading to
-  7.18.7. Remaining `npm audit` findings are in the Vitest/Vite development
-  toolchain and are documented in `docs/OPERATIONS.md`.
+  7.18.7. Release 6.1.0 upgraded Vite 6 → 8 and Vitest 2 → 5, so the full
+  `npm audit` (including development dependencies) now reports 0 findings; see
+  `docs/OPERATIONS.md`.
 - **Billing**: plans, usage and invoices are demonstration data. There is no
   payment gateway, checkout, refund or paid-service path; `payment_processing`
   is always `false` pending an explicit product decision.
 - **Notifications**: in-app only. No email, SMS or paid delivery provider is
   wired.
 - **Demo accounts**: the labelled chooser is served only when
-  `SEED_DEMO_USERS=true`. Real deployments must disable seeding; a warning is
-  logged if demo seeding is left on in production mode.
+  `SEED_DEMO_USERS=true`. Production seeding now fails closed unless
+  `ALLOW_DEMO_SEEDING_IN_PRODUCTION=true` is also set as a second explicit
+  opt-in; the Compose review stack opts in and logs a startup warning.

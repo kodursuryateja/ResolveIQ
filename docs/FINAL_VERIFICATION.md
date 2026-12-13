@@ -1,15 +1,34 @@
-# Final verification — Release 6.0.0
+# Final verification — Release 6.1.0
 
-**Date:** 2026-12-11
-**Release:** 6.0.0
-**Code commit:** `8ffefa387c92d58842df2b35008a7b6eb8bd0df4` (`Phase 6: align
-authentication with the supplied reference (6.0.0)`)
+**Date:** 2026-12-13
+**Release:** 6.1.0
+**Code commit:** the 6.1.0 release commits on `main` (see `git log`)
 **Branch:** `main` (pushed; local and remote hashes matched)
 **Runtime:** <http://127.0.0.1:8002>
 
 This document records what was executed, on which build, and what was actually
 observed. Anything that could not be verified is classified as partial or
 blocked rather than implied.
+
+---
+
+## 0. Release 6.1.0 delta
+
+Release 6.1.0 collects the post-6.0.0 authentication work already documented in
+sections 8 and 9, then closes the two engineering gaps carried forward from the
+reference build:
+
+| Item | Before | 6.1.0 |
+|---|---|---|
+| `npm audit` | 6 findings (2 critical, 1 high, 3 moderate) in Vitest/Vite/esbuild/tinypool | **0 findings** |
+| Toolchain | Vite 6.4.6, Vitest 2.1.9, plugin-react 4.7 | **Vite 8.4.2 (Rolldown), Vitest 5.1.2, plugin-react 6.3.1** |
+| Build time / bundle | ~18 s / ~403 kB (128 kB gzip) | **~3.6 s / ~388 kB (124 kB gzip)** |
+| Production demo seeding | Warned and seeded anyway | **Refused unless `ALLOW_DEMO_SEEDING_IN_PRODUCTION=true`** |
+| Demo hand-off E2E | Not covered | **Playwright journey asserts fill, collapse and toast** |
+| Body of tests | 74 backend / 5 E2E | **79 backend / 6 E2E** |
+
+The API and UI report **6.1.0** / **v6.1**. The live container was rebuilt from
+the 6.1.0 tree, recreated, and retained all data (10 users, 11 investigations).
 
 ---
 
@@ -178,29 +197,30 @@ early revision history.
 | Runtime user | `resolveiq`, uid 10001 |
 | Independent boot | port 8005, `/api/health` ok, `/api/ready` all ok, SPA 200, login ok |
 | Promoted runtime | `defaultproject-app-1`, `0.0.0.0:8002->8000/tcp` |
-| Health | `{"status":"ok","version":"6.0.0",...}` |
-| Readiness | database ok, knowledge index ok, LLM configured, 7 tools |
+| Health | `{"status":"ok","version":"6.1.0",...}` |
+| Readiness | database ok, knowledge index ok, deterministic fallback labelled, 7 tools |
 
 The Phase 4 build blocker (BuildKit gRPC failure / stalled `npm ci`) no longer
 reproduces with BuildKit's plain progress path.
 
-### Phase 6 rebuild on the release tree
+### Release 6.1.0 rebuild on the release tree
 
-The 6.0.0 image was rebuilt from the glass sign-in working tree with the same
-command (exit **0**, `resolveiq:local` = `sha256:4704b8294c51`, 945 MB, non-root
-uid 10001) and the running stack was recreated from it. Verification against
-<http://127.0.0.1:8002>:
+The 6.1.0 image was rebuilt from the hardened release tree with the same
+command (exit **0**, `resolveiq:local` = `sha256:f7eadb691e88`, 945 MB, non-root
+uid 10001) and the running stack was recreated from it with its volumes intact.
+Verification against <http://127.0.0.1:8002>:
 
 | Check | Result |
 |---|---|
-| Container | `defaultproject-app-1` healthy, `0.0.0.0:8002->8000/tcp`, image `sha256:4704b8294c51` |
-| `/api/health` | `{"status":"ok","version":"6.0.0","database":"ok","llm_configured":false,...}` (labelled deterministic fallback) |
+| Container | `defaultproject-app-1` healthy, `0.0.0.0:8002->8000/tcp`, image `sha256:f7eadb691e88` |
+| `/api/health` | `{"status":"ok","version":"6.1.0","database":"ok","llm_configured":false,...}` (labelled deterministic fallback) |
 | `/api/ready` | `{"ready":true,...}` — database, knowledge index, deterministic fallback, 7 tools |
-| `GET /` and `GET /login` | **200**, serving `assets/index-DaQJAwSm.js` |
-| `GET /assets/login-background.svg` | **200**, 5,218 bytes |
+| `GET /` and `GET /login` | **200**, serving the Vite 8 bundle |
+| `GET /assets/login-background.svg` | **200** |
 | API login | `admin@resolveiq.demo` → 200, role `admin`; 7 demo accounts listed |
-| Data preserved | 10 users and 11 investigations after recreate |
-| Visual | Live 8002 sign-in shows the frosted-glass card, 3D scene and demo credential hand-off; captures in `docs/screenshots/phase-6/login/` |
+| Data preserved | 10 users, 12 investigations, 160 audit rows after recreate |
+| Migrations | `alembic current` = `0005_approval_decision_status (head)` |
+| Visual | Live 8002 sign-in shows the frosted-glass card, 3D scene and demo credential hand-off; captures regenerated in `docs/screenshots/phase-6/login/` |
 
 ## 7. Backup and restore drill
 
@@ -305,14 +325,14 @@ which also completed with conclusion **success**:
 | Screenshots | **Verified** (with historical gap) | 25 Phase 5, 8 Phase 2, 3 Phase 3; Phase 1/4 notes |
 | Reference-aligned interface (Phase 6) | **Verified** | Centred Cloud White card on Deep Storm network field; exact five-swatch palette; 8 Phase 6 screenshots; `Login.test.tsx` |
 | Documentation suite | **Verified** | README + root reports + 10 docs + architecture SVGs + Phase 6 provenance |
-| Backend tests | **Verified** | 70 passed |
-| Frontend tests/build | **Verified** | 15 passed in 4 files; production build passed |
-| E2E tests | **Verified** | 4 passed |
-| GitHub sync | **Verified** | `f05f91b` local == remote |
-| CI execution | **See section 9** | GitHub Actions run |
+| Backend tests | **Verified** | 79 passed (25.87 s), incl. production guards |
+| Frontend tests/build | **Verified** | 18 passed in 4 files; production build passed (3.63 s) |
+| E2E tests | **Verified** | 6 passed (27.0 s), incl. the demo hand-off |
+| GitHub sync | **Verified** | local `main` == `origin/main` at the 6.1.0 head |
+| CI execution | **See section 9** | GitHub Actions run on the 6.1.0 head |
 | Public deployment | **Blocked** | No authorised hosting account/domain/registry credentials |
 | Full live evaluation sweep | **Partial** | Free-tier quota (20 primary requests/day) |
-| Dev-toolchain advisories | **Partial** | Production deps 0; dev advisories require Vitest 5 major upgrade |
+| Dev-toolchain advisories | **Verified** | Upgraded to Vite 8 / Vitest 5; `npm audit` reports 0 |
 | Screen-reader audit | **Partial** | Manual keyboard/semantic checks only |
 
 ## 11. Reproduce this verification
@@ -352,6 +372,8 @@ docker buildx build --progress=plain --load -t resolveiq:local .
 The authorised scope is complete: the application runs, the live agent path is
 proven, approvals are genuine, migrations are durable, the image is
 reproducible, a backup restores, the UI is documented and the code is on
-`origin/main`. The only blocked item is external/public deployment, which
-requires explicit authorisation plus hosting and registry credentials. The
-remaining partial items are stated above and are not disguised as complete.
+`origin/main`. Release 6.1.0 additionally removed every `npm audit` finding and
+made production demo seeding fail closed. The only blocked item is
+external/public deployment, which requires explicit authorisation plus hosting
+and registry credentials. The remaining partial items are stated above and are
+not disguised as complete.

@@ -6,6 +6,57 @@ semantic versioning for application releases.
 
 ---
 
+## [6.1.0] – 2026-12-13 – Hardened authentication and operations
+
+### Added
+
+- A dependency-free 3D constellation behind the sign-in card
+  (`LoginScene.tsx`): 46 nodes on a Fibonacci sphere, perspective projection,
+  depth sorting, depth shading and pointer parallax, with a static frame under
+  `prefers-reduced-motion`.
+- A frosted-glass sign-in surface with saturated backdrop blur, top highlight
+  and sheen, plus matching glass treatment for fields, tabs and the demo panel.
+- A visible demonstration-account hand-off: card glow, field flash, collapsed
+  chooser, focused email field and a reduced-motion-aware toast naming the
+  filled account.
+- A live password meter and rule checklist (`PasswordMeter.tsx`), one-click
+  strong-password suggestion, inline field errors mapped from server `fields`,
+  copyable join codes and a Caps Lock hint.
+- A production demo-seeding guard: `seed_users()` fails closed and
+  `demo_credentials()` returns nothing when `ENVIRONMENT=production` is combined
+  with `SEED_DEMO_USERS=true` unless
+  `ALLOW_DEMO_SEEDING_IN_PRODUCTION=true` is also set.
+- `backend/tests/test_production_guards.py` (5 tests) and a Playwright journey
+  for the demo credential hand-off.
+
+### Changed
+
+- Toolchain upgraded to **Vite 8** (Rolldown), **Vitest 5** and
+  `@vitejs/plugin-react` 6. The production build is faster (~3.6 s) and smaller
+  (~388 kB main bundle, 124 kB gzip).
+- API and UI version advanced to **6.1.0** / **v6.1**.
+- The Compose review stack now opts in explicitly to demo seeding in production
+  and logs a startup warning.
+- Request-validation failures name the failing field and rule instead of
+  surfacing an opaque payload message.
+
+### Security
+
+- `npm audit` reports **0 vulnerabilities**, including the development
+  toolchain (previously 6 in Vitest/Vite/esbuild/tinypool).
+- Demo accounts can no longer be created silently in production.
+
+### Verified
+
+- Backend **79 passed** (25.87 s); frontend **18 passed** (7.89 s); production
+  build passed (3.63 s); Playwright **6 passed** (27.0 s).
+- Live container healthy on port 8002 with `/api/health` version `6.1.0`; data
+  preserved (10 users, 11 investigations).
+- Login evidence regenerated (desktop glass/3D, mobile, password guidance,
+  inline validation and the demo hand-off).
+
+---
+
 ## [6.0.0] – 2026-12-11 – Phase 6: reference-aligned authentication experience
 
 ### Added

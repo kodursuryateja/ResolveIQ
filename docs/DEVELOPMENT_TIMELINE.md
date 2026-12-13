@@ -1,8 +1,9 @@
 # Development timeline
 
-ResolveIQ was built in five phases. Each phase was committed to `main` only after
-its tests and a live verification pass. This record is deliberately factual: it
-includes the defects found during verification and what was changed.
+ResolveIQ was built in six phases, followed by the 6.1.0 hardening release. Each
+phase was committed to `main` only after its tests and a live verification pass.
+This record is deliberately factual: it includes the defects found during
+verification and what was changed.
 
 ---
 
@@ -169,6 +170,46 @@ and on making the reference language explicit across the product.
 See [FINAL_VERIFICATION.md](FINAL_VERIFICATION.md) for the current evidence
 table.
 
+## Release 6.1.0 - hardening, glass sign-in and closure (2026-12-13)
+
+**Commit:** the 6.1.0 release commits on `main` (see `git log`).
+
+This release collects the post-6.0.0 authentication work and closes the two
+engineering gaps that were carried forward: development-toolchain advisories and
+silent demo seeding in production.
+
+### Delivered
+
+- Frosted-glass sign-in card with saturated backdrop blur, top highlight and
+  sheen; fields, tabs and the demo panel share the treatment.
+- Dependency-free 3D constellation with perspective projection, depth shading
+  and pointer parallax, plus reduced-motion, hidden-tab and DPR guards.
+- Visible demo credential hand-off: card glow, field flash, collapsed chooser,
+  focused email field and a confirmation toast.
+- Live password meter, inline server-field errors, strong-password suggestion,
+  copyable join codes and a Caps Lock hint.
+- Production demo-seeding guard with a second explicit opt-in; the Compose review
+  stack opts in and warns at startup.
+- Playwright coverage of the demo hand-off and 5 backend guard tests.
+
+### Fixed / hardened
+
+- Registration no longer shows "The request payload is invalid." for a short
+  password; the server names the field and rule and the UI renders it inline.
+- Playwright sign-in navigation retries until the fresh form renders, removing
+  the `ERR_ABORTED` flake seen when switching roles.
+- Vite 8 / Vitest 5 upgrade removes all 6 development-toolchain advisories.
+
+### Verified
+
+- Backend **79 passed**; frontend **18 passed**; build passed; Playwright
+  **6 passed**; `npm audit` **0**.
+- Container rebuilt and healthy on port 8002 with version `6.1.0`; 10 users and
+  11 investigations preserved.
+- Desktop and 390 px login captures regenerated.
+
+See [FINAL_VERIFICATION.md](FINAL_VERIFICATION.md) for the evidence table.
+
 ---
 
 ## Cross-phase decisions
@@ -186,5 +227,7 @@ table.
 - Full live evaluation across all workflow cases is quota-bound on the free
   tier; the unit/deterministic layer runs completely, and one full live
   investigation was verified end to end.
-- Dev-tool dependency advisories require a Vitest/Vite major upgrade.
 - Horizontal scaling needs a shared queue and a non-SQLite checkpointer.
+- Public deployment remains unauthorised and without credentials.
+- Billing and outbound email/SMS remain intentional architecture-only
+  boundaries, not unfinished code paths.

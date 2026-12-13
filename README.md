@@ -19,13 +19,14 @@ recommendation as an executed or verified fix unless the backend can prove it.
 
 ---
 
-## Release 6.0.0 — reference-aligned interface
+## Release 6.1.0 — hardened authentication and operations
 
-The final phase aligns the product with the supplied design reference: a
-frosted-glass card floating over a Deep Storm network field and 3D
-constellation, with Steel Blue signal lines and Pale Sky detail. The five-swatch
-palette is implemented as the application's design tokens, so the whole product
-(navigation, cards, status colours and forms) remains coherent with the new
+The final phase closes the engineering gaps carried forward from the reference
+build. The product now has a frosted-glass sign-in card over the same Deep Storm
+network field and 3D constellation, a visible demonstration-account hand-off,
+production-safe demo seeding, and a dependency tree with **0 `npm audit`
+findings**. The five-swatch palette remains the application's design-token
+system, so navigation, cards, status colours and forms stay coherent with the
 sign-in experience.
 
 | Evidence | Result |
@@ -36,14 +37,15 @@ sign-in experience.
 | **Glass surface** | Translucent white card with saturated backdrop blur, top highlight and sheen; labels keep their contrast over the dark scene |
 | **Demo hand-off** | Clicking a demonstration account glows the card, flashes both fields, collapses the chooser, focuses the email field and confirms the filled account |
 | **Registration guidance** | Live password meter, rule checklist, one-click strong-password suggestion and inline field errors |
+| **Production safety** | Demo seeding is refused in production unless `ALLOW_DEMO_SEEDING_IN_PRODUCTION=true`; the Compose review stack opts in explicitly |
 | **Honest status** | Sign-in shows the real `/api/health` state and version rather than decorative telemetry |
 | **Approval Center** | Requester-aware queue and detail, immutable decision history, Approve / Reject / Request Changes |
 | **Notifications** | Persistent per-recipient decision notifications with unread badge, bell menu, inbox and SSE delivery |
 | **Responsive** | Desktop and 390 px mobile layouts verified; registration and demo accounts remain fully usable |
-| **Frontend** | TypeScript + Vite build passed; **18 Vitest tests passed** (4 files, incl. the login screen) |
-| **Backend / E2E** | **74 backend tests** passed (incl. approval notification scenarios A–F and friendly validation); **5 Playwright journeys** passed |
+| **Frontend** | TypeScript + Vite 8 build passed; **18 Vitest 5 tests passed** (4 files); **0 audit findings** |
+| **Backend / E2E** | **79 backend tests** passed (incl. production guards and approval scenarios); **6 Playwright journeys** passed |
 | **UI evidence** | 22 Phase 6 screenshots in [`docs/screenshots/phase-6/`](docs/screenshots/phase-6/) (auth incl. the 3D scene, approvals, notifications) |
-| **Release** | Application/API version **6.0.0**, shell footer **v6.0** |
+| **Release** | Application/API version **6.1.0**, shell footer **v6.1** |
 
 Full evidence: [`docs/FINAL_VERIFICATION.md`](docs/FINAL_VERIFICATION.md) and
 [`BUILD_STATUS.md`](BUILD_STATUS.md). The current stack runs at
@@ -221,7 +223,9 @@ Demo users and the labelled credential chooser only exist when
 mandatory before handling real data — and the account-listing endpoint returns
 nothing. The login form never pre-fills credentials; choosing a demo account is
 an explicit click, and the hand-off is confirmed by a card glow, field flash,
-collapsed chooser, focused email field and a short status toast.
+collapsed chooser, focused email field and a short status toast. In production,
+demo seeding is refused unless `ALLOW_DEMO_SEEDING_IN_PRODUCTION=true` is set as
+a second, deliberate opt-in.
 
 ---
 
@@ -280,10 +284,10 @@ than only a demonstration:
   dump, application-data archive (Chroma, checkpoints, uploads) and manifest.
   `scripts/restore.sh <stamp>` restores them with an explicit confirmation.
   Backups are git-ignored because they contain data.
-- **Dependency security.** `react-router-dom` was upgraded to 7.18.7, removing
-  the high-severity advisory from the shipped bundle. Remaining advisories are
-  confined to the Vitest/Vite **development** toolchain; see
-  [`docs/OPERATIONS.md`](docs/OPERATIONS.md).
+- **Dependency security.** The shipped bundle has no known advisories, and the
+  development toolchain was upgraded to Vite 8 / Vitest 5 so `npm audit` now
+  reports **0 findings**. The production build uses Rolldown and is faster and
+  smaller than the Vite 6 build.
 
 ---
 
@@ -304,6 +308,7 @@ Key values:
 | `ENABLE_LIVE_NETWORK` | Enables real HTTP probes. |
 | `ALLOWLISTED_HOSTS` | The only hosts tools may reach. |
 | `SEED_DEMO_USERS` / `DEMO_PASSWORD` | Seed the demonstration accounts. |
+| `ALLOW_DEMO_SEEDING_IN_PRODUCTION` | Second explicit opt-in required before demo accounts may be seeded with `ENVIRONMENT=production`. The Compose review stack sets it; real deployments must leave it false. |
 | `ALLOW_DETERMINISTIC_FALLBACK` | Offline development fallback; never hidden in the UI. |
 | `MAX_CONCURRENT_WORKFLOWS` | Independent investigations executing at once (default 4). |
 
@@ -466,9 +471,8 @@ CHANGELOG.md
   persisted checkpoints. Investigations run concurrently inside one API process,
   but a multi-replica deployment would still need a shared checkpointer
   (PostgreSQL) and an external queue/worker.
-- The remaining `npm audit` advisories are in the Vitest/Vite development
-  toolchain, not in the shipped bundle; the suggested fix is a breaking major
-  version and is tracked in `docs/OPERATIONS.md`.
+- The full `npm audit` now reports **0 vulnerabilities**, including the
+  development toolchain. Vite 8 / Vitest 5 are pinned in `package-lock.json`.
 - Billing is architecture-only: plans, usage and invoices are seeded and read-only.
   No payment gateway, checkout, refund or paid-service path exists.
 - Notifications are in-app only. Email/SMS delivery is intentionally not wired.

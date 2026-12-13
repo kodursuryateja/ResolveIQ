@@ -287,10 +287,9 @@ from it. Observed on <http://127.0.0.1:8002>: `/api/health` reports version
 5. **Multi-replica scale.** Investigations now run concurrently inside one
    process, but a multi-replica deployment still needs a Postgres checkpointer
    and an external queue.
-6. **Development-toolchain advisories.** The shipped React Router advisory is
-   fixed (7.18.7). Remaining `npm audit` findings are in Vitest/Vite/esbuild; the
-   suggested remediation is a breaking Vitest major upgrade and was not applied.
-   Production dependencies report 0 vulnerabilities.
+6. **Development-toolchain advisories.** *Resolved in 6.1.0.* The shipped React
+   Router advisory was fixed (7.18.7), and Vite 8 / Vitest 5 removed the six
+   remaining dev-tool findings, so `npm audit` now reports 0.
 7. **Backup/restore.** Executed on this Windows host with the PowerShell scripts:
    backup `20261210T052911Z` restored into `resolveiq_restore_drill` and served
    by a throwaway container on port 8004 (login and 7 investigations verified).

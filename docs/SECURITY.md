@@ -117,10 +117,9 @@ when, the note and the parameter hash.
 ## 10. Dependency and supply-chain posture
 
 - `npm audit --omit=dev`: **0 vulnerabilities** in production dependencies.
-- `npm audit` (including dev/test tooling): 6 advisories in Vitest/Vite/esbuild/
-  tinypool (`2 critical, 1 high, 3 moderate`). They affect the local dev server
-  and test runner, not the shipped bundle. The fix requires a major upgrade to
-  Vitest 5; it is tracked as a dev-toolchain task rather than silently ignored.
+- `npm audit` (including dev/test tooling): **0 vulnerabilities**. Release 6.1.0
+  upgraded Vitest 2 → 5 and Vite 6 → 8, removing the six advisories previously
+  reported in Vitest/Vite/esbuild/tinypool.
 - Python dependencies are pinned in `backend/requirements.txt`; the image is
   built from `python:3.13-slim` and runs as a non-root user (uid 10001).
 - No container registry push or public deployment was performed.
@@ -130,10 +129,10 @@ when, the note and the parameter hash.
 | Limitation | Impact | Mitigation / next step |
 |---|---|---|
 | No MFA | Password-only sign-in | Add TOTP/WebAuthn for privileged roles |
-| Demo credentials are seeded | Anyone with host access can sign in | `SEED_DEMO_USERS=false` for real deployments; rotate `DEMO_PASSWORD` |
+| Demo credentials are seeded | Anyone with host access can sign in; production seeding is now refused unless explicitly opted in | `SEED_DEMO_USERS=false` for real deployments; rotate `DEMO_PASSWORD`; leave `ALLOW_DEMO_SEEDING_IN_PRODUCTION` false |
 | JWT in `localStorage` | XSS would expose the token | Strict CSP, short expiry, no third-party scripts; consider HttpOnly cookies |
 | No external WAF / TLS terminator | The local stack is HTTP on 8002 | Terminate TLS and add a WAF before public exposure |
-| Dev-tool advisories | Local dev/test only | Upgrade Vitest/Vite in a dedicated change |
+| Dev-tool advisories | None in 6.1.0 | `npm audit` reports 0 after the Vite 8 / Vitest 5 upgrade |
 | Single application worker | In-process workflow pool | Horizontal scaling needs a shared queue/checkpointer |
 
 ## 12. Reporting a vulnerability
