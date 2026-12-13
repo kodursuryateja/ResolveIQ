@@ -43,6 +43,7 @@ file is git-ignored.
 | `ALLOWLISTED_HOSTS` | `httpbin.org,api.github.com,status.github.com,example.com` | SSRF allowlist |
 | `GITHUB_TOKEN` / `GITHUB_REPO` | empty | Optional; otherwise demo adapter |
 | `SEED_DEMO_USERS` | `true` | Set `false` for real deployments |
+| `ALLOW_DEMO_SEEDING_IN_PRODUCTION` | `true` in Compose | Second opt-in; production refuses demo seeding unless this is set |
 | `DEMO_PASSWORD` | `ResolveIQ!2026` | Change for shared environments |
 | `RATE_LIMIT_PER_MINUTE` | `240` | Per user/IP |
 | `MAX_CONCURRENT_WORKFLOWS` | `4` | Worker pool size |
@@ -181,7 +182,7 @@ procedures.
 ## 9. Security before exposure
 
 1. Replace `SECRET_KEY` and `DEMO_PASSWORD`.
-2. Set `SEED_DEMO_USERS=false`.
+2. Set `SEED_DEMO_USERS=false` and `ALLOW_DEMO_SEEDING_IN_PRODUCTION=false`.
 3. Terminate TLS at a reverse proxy and restrict `ALLOWED_ORIGINS`.
 4. Do not publish the PostgreSQL port.
 5. Set `ENABLE_LIVE_NETWORK` and the host allowlist deliberately.

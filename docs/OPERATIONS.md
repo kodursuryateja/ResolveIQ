@@ -257,4 +257,6 @@ Readiness (`/api/ready`):
   timeline rather than assuming uninterrupted model access.
 - A single application worker means a restart interrupts in-flight graphs; the
   checkpointer and resume endpoint recover them.
-- The demo password and seeded users must be disabled before shared use.
+- The demo password and seeded users must be disabled before shared use. In
+  production the app refuses to seed unless
+  `ALLOW_DEMO_SEEDING_IN_PRODUCTION=true` is explicitly set.
