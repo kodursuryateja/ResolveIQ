@@ -15,7 +15,7 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
 
-from .config import settings
+from .config import Settings, settings
 from .db import SessionLocal, init_db
 from .services.job_titles import default_title
 from .models import (
@@ -148,14 +148,42 @@ def _seed_billing(db) -> None:
     db.commit()
 
 
+def demo_seeding_block_reason(config: Settings | None = None) -> str | None:
+    """Return why demo seeding is refused, or ``None`` when it is allowed.
+
+    Demo accounts are valuable for review stacks but dangerous in a real
+    production deployment: they share a published password and are explicitly
+    privileged.  Production therefore requires a second, explicit opt-in so a
+    forgotten ``SEED_DEMO_USERS`` cannot silently create well-known accounts.
+    """
+
+    cfg = config or settings
+    if not cfg.seed_demo_users:
+        return None
+    if cfg.is_production and not cfg.allow_demo_seeding_in_production:
+        return (
+            "Refusing to seed demonstration accounts in production. "
+            "Set SEED_DEMO_USERS=false for a real deployment, or set "
+            "ALLOW_DEMO_SEEDING_IN_PRODUCTION=true only for an explicitly "
+            "labelled demonstration stack that never handles real data."
+        )
+    return None
+
+
+def demo_seeding_allowed(config: Settings | None = None) -> bool:
+    cfg = config or settings
+    return bool(cfg.seed_demo_users and demo_seeding_block_reason(cfg) is None)
+
+
 def seed_users() -> None:
+    reason = demo_seeding_block_reason()
+    if reason:
+        # Fail closed: starting with no accounts is recoverable; starting with
+        # published demo credentials in production is not.
+        logger.error(reason)
+        raise RuntimeError(reason)
     if not settings.seed_demo_users:
         return
-    if settings.is_production:
-        logger.warning(
-            "SEED_DEMO_USERS is enabled with ENVIRONMENT=production. "
-            "Disable demo seeding before handling real data."
-        )
     with SessionLocal() as db:
         _seed_orgs(db)
         _seed_vendors(db)
@@ -201,7 +229,7 @@ def demo_credentials() -> list[dict]:
     # The listing follows the demo seed switch, not ENVIRONMENT: a demo stack
     # may (and here does) run the production security posture while still being
     # an explicitly labelled demonstration. Never seed demo users in real use.
-    if not settings.seed_demo_users:
+    if not demo_seeding_allowed():
         return []
     org_names = {org_id: name for org_id, name, *_ in DEMO_ORGS}
     return [

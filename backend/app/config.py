@@ -39,6 +39,8 @@ class Settings(BaseSettings):
     allowed_origins: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:8080"
     rate_limit_per_minute: int = 240
     seed_demo_users: bool = True
+    # Seeding demo accounts in production requires this second explicit opt-in.
+    allow_demo_seeding_in_production: bool = False
     # Demo passwords are printed once at startup in development only.
     demo_password: str = "ResolveIQ!2026"
 

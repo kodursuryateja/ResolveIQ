@@ -57,6 +57,11 @@ async def lifespan(app: FastAPI):
             "SECRET_KEY is a placeholder or too short. Generate a unique value before "
             "exposing this deployment: python -c \"import secrets; print(secrets.token_urlsafe(48))\""
         )
+    if settings.is_production and settings.seed_demo_users and settings.allow_demo_seeding_in_production:
+        logger.warning(
+            "Demonstration accounts are explicitly enabled in production "
+            "(ALLOW_DEMO_SEEDING_IN_PRODUCTION=true). This stack must never handle real data."
+        )
     bootstrap()
     yield
     # Graceful shutdown: give in-flight workflows a bounded window to checkpoint.

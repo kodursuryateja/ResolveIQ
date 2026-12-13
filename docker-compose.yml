@@ -24,6 +24,9 @@ services:
       DATABASE_URL: postgresql+psycopg://resolveiq:${POSTGRES_PASSWORD:-resolveiq}@db:5432/resolveiq
       SQL_ECHO: "false"
       SEED_DEMO_USERS: ${SEED_DEMO_USERS:-true}
+      # This Compose file is the labelled review stack, so it opts in explicitly.
+      # A real deployment must leave this false and disable SEED_DEMO_USERS.
+      ALLOW_DEMO_SEEDING_IN_PRODUCTION: ${ALLOW_DEMO_SEEDING_IN_PRODUCTION:-true}
       DEMO_PASSWORD: ${DEMO_PASSWORD:-ResolveIQ!2026}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       LLM_MODEL: ${LLM_MODEL:-gemini-3.5-flash}
