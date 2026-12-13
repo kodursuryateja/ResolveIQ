@@ -501,7 +501,7 @@ export function LoginPage() {
               <div>
                 <Label
                   htmlFor="password"
-                  hint={mode === "register" ? "10+ chars, upper, lower, digit" : undefined}
+                  hint={mode === "register" ? "8+ chars, upper, lower, digit" : undefined}
                 >
                   Password
                 </Label>

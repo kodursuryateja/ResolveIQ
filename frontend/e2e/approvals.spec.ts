@@ -91,6 +91,9 @@ test("approval exposes the requester and the decision reaches the requester inbo
   const row = page.locator("tr", { hasText: approval.request_id }).first();
   await expect(row).toBeVisible({ timeout: 30_000 });
   await expect(row).toContainText("Tom Whitfield");
+  // A user who may decide sees the actions directly in the queue.
+  await expect(row.getByRole("button", { name: "Approve", exact: true })).toBeVisible();
+  await expect(row.getByRole("button", { name: "Reject", exact: true })).toBeVisible();
   await row.getByRole("button", { name: "View details" }).click();
 
   await expect(page.getByText("Approval Details").first()).toBeVisible();
@@ -141,4 +144,34 @@ test("approval exposes the requester and the decision reaches the requester inbo
   await page.goto("/notifications");
   await expect(page.getByRole("heading", { name: /Your in-app inbox/i })).toBeVisible();
   await expect(page.getByText(approval.request_id)).toHaveCount(0);
+});
+
+test("an administrator sees a precise block instead of silent missing actions", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(240_000);
+
+  // The administrator raises the request themselves, so separation of duties
+  // must block the decision — and the interface must say why.
+  const adminToken = await apiToken(request, "admin@resolveiq.demo");
+  const investigationId = await raiseRequest(request, adminToken);
+  const approvals = await request.get("/api/approvals?status=pending&limit=100", {
+    headers: { Authorization: `Bearer ${adminToken}` },
+  });
+  expect(approvals.ok()).toBeTruthy();
+  const approval = (await approvals.json()).find(
+    (row: any) => row.investigation_id === investigationId,
+  );
+  expect(approval).toBeTruthy();
+  expect(approval.can_decide).toBe(false);
+  expect(approval.decision_blocked_reason).toBe("separation_of_duties");
+
+  await signIn(page, "admin@resolveiq.demo");
+  await page.goto("/approvals");
+  const row = page.locator("tr", { hasText: approval.request_id }).first();
+  await expect(row).toBeVisible({ timeout: 30_000 });
+  await expect(row.getByRole("button", { name: "Approve", exact: true })).toHaveCount(0);
+  await row.getByRole("button", { name: "View details" }).click();
+  await expect(page.getByText(/Separation of duties: you raised this request/i)).toBeVisible();
 });

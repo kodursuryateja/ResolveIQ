@@ -78,7 +78,7 @@ def test_registration_validation_is_human_readable(client):
         json={
             "name": "Surya Teja",
             "email": "surya.registration@example.com",
-            "password": "Surya@123",
+            "password": "Surya@1",
             "organization_code": "RESOLVEIQ-NORTHWIND",
             "job_title_id": "software_engineer",
         },
@@ -86,5 +86,21 @@ def test_registration_validation_is_human_readable(client):
     assert response.status_code == 422
     error = response.json()["error"]
     assert error["code"] == "validation_error"
-    assert "10 characters" in error["message"]
+    assert "8 characters" in error["message"]
     assert error["fields"][0]["loc"] == "body.password"
+
+
+def test_eight_character_password_is_accepted(client):
+    """The documented minimum is eight characters when the other rules are met."""
+    response = client.post(
+        "/api/auth/register",
+        json={
+            "name": "Eight Char",
+            "email": "eight.characters@example.com",
+            "password": "Abcdef1!",
+            "organization_code": "RESOLVEIQ-NORTHWIND",
+            "job_title_id": "software_engineer",
+        },
+    )
+    assert response.status_code == 201, response.text
+    assert response.json()["user"]["email"] == "eight.characters@example.com"

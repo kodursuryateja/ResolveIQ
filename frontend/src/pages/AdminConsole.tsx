@@ -509,7 +509,7 @@ function CreateUserDialog({
       footer={
         <>
           <Button variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
-          <Button size="sm" loading={busy} onClick={submit} disabled={!form.name || !form.email || form.password.length < 10}>Create user</Button>
+          <Button size="sm" loading={busy} onClick={submit} disabled={!form.name || !form.email || form.password.length < 8}>Create user</Button>
         </>
       }
     >
@@ -523,7 +523,7 @@ function CreateUserDialog({
           <Input id="new-email" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
         </div>
         <div>
-          <Label htmlFor="new-password" hint="10+ chars">Temporary password</Label>
+          <Label htmlFor="new-password" hint="8+ chars">Temporary password</Label>
           <Input id="new-password" type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
         </div>
         <div>

@@ -192,8 +192,8 @@ def verify_password(password: str, encoded: str) -> bool:
 def validate_password_strength(password: str) -> None:
     """Raise HTTP 422 for weak passwords (registration and password change)."""
     problems = []
-    if len(password) < 10:
-        problems.append("at least 10 characters")
+    if len(password) < 8:
+        problems.append("at least 8 characters")
     if not any(c.isupper() for c in password):
         problems.append("an uppercase letter")
     if not any(c.islower() for c in password):

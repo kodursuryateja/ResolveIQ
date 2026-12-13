@@ -6,7 +6,38 @@ semantic versioning for application releases.
 
 ---
 
-## [6.1.0] – 2026-12-13 – Hardened authentication and operations
+## [6.1.1] — 2026-12-13 — Review feedback fixes
+
+### Changed
+
+- The password minimum is now **8 characters** (uppercase, lowercase and digit
+  still required; symbol optional) across registration, password change,
+  administrator-created accounts, the live meter and the server 422 message.
+- The Approval Center shows inline **Approve / Reject** actions for rows the
+  current user may decide, and explains every blocked decision with a precise
+  reason (`separation_of_duties`, `risk_ceiling`, `missing_permission`,
+  `tenant_scope`, `request_unavailable`, `not_pending`).
+- The deterministic reasoning engine titles order-cancellation reports from the
+  described symptoms instead of the placeholder "Unspecified service
+  disruption", and only claims a payment-capture failure when the report
+  mentions the payment path. Existing rows with that placeholder are repaired
+  once at startup from their stored request text.
+- The deterministic-mode banner describes the rule-based engine without
+  assuming why the run was deterministic.
+- The investigation workspace labels SSE state as **live stream**,
+  **connecting stream**, **stream retrying** or **stream complete**, and
+  explicitly releases finished stream readers.
+- The job-title chooser scrolls only its option list and contains wheel/touch
+  scrolling, so the page no longer scrolls behind the dropdown.
+
+### Documentation
+
+- README lists demo emails and the shared demo password together and adds a
+  role-by-role example ticket script for reviewing each workspace.
+
+---
+
+## [6.1.0] — 2026-12-13 — Hardened authentication and operations
 
 ### Added
 

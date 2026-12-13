@@ -368,6 +368,7 @@ export interface Approval {
   decision_note: string | null;
   modification_request: string | null;
   can_decide: boolean;
+  decision_blocked_reason?: string | null;
 }
 
 export interface Execution {

@@ -30,12 +30,16 @@ export function useWorkflowStream({
   handlers.current = { onEvent, onDone, onError };
 
   useEffect(() => {
-    if (!enabled || !investigationId) return;
+    if (!enabled || !investigationId) {
+      setConnected(false);
+      return;
+    }
     const controller = new AbortController();
     let cancelled = false;
     let attempt = 0;
     let lastId = since;
     let sawDone = false;
+    setConnected(false);
     setFinished(false);
     setError(null);
 
@@ -89,6 +93,9 @@ export function useWorkflowStream({
               handlers.current.onDone?.(status);
               setFinished(true);
               setConnected(false);
+              // Release the body explicitly. Leaving an already-finished reader
+              // open surfaces as "stream closed" errors in some browsers.
+              void reader.cancel().catch(() => undefined);
               return;
             }
             try {
@@ -98,6 +105,7 @@ export function useWorkflowStream({
             }
           }
         }
+        void reader.cancel().catch(() => undefined);
         if (!cancelled && !sawDone) {
           setConnected(false);
           scheduleReconnect();
@@ -197,6 +205,7 @@ export function useNotificationStream({
             }
           }
         }
+        void reader.cancel().catch(() => undefined);
         if (!cancelled) scheduleReconnect();
       } catch (err) {
         if (cancelled || (err as Error).name === "AbortError") return;

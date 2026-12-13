@@ -118,14 +118,21 @@ def _out(
     if inv is not None:
         out.proposed_action = f"{approval.action_type.replace('_', ' ').capitalize()}: {approval.target}"
     out.notifications_sent = ctx.notification_counts.get(approval.id, 0)
-    out.can_decide = bool(
-        approval.status == "pending"
-        and inv is not None
-        and can_access_investigation(user, inv)
-        and inv.created_by != user.id
-        and has_permission(user.role, "approval:decide")
-        and can_approve(user.role, approval.risk)
-    )
+    blocked: str | None = None
+    if approval.status != "pending":
+        blocked = "not_pending"
+    elif inv is None:
+        blocked = "request_unavailable"
+    elif not can_access_investigation(user, inv):
+        blocked = "tenant_scope"
+    elif inv.created_by == user.id:
+        blocked = "separation_of_duties"
+    elif not has_permission(user.role, "approval:decide"):
+        blocked = "missing_permission"
+    elif not can_approve(user.role, approval.risk):
+        blocked = "risk_ceiling"
+    out.can_decide = blocked is None
+    out.decision_blocked_reason = blocked
     return out
 
 

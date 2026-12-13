@@ -27,7 +27,6 @@ import {
   Textarea,
 } from "../components/ui/primitives";
 import { KeyValue } from "../components/domain";
-import { useAuth } from "../lib/auth";
 import { api, ApiError } from "../lib/api";
 import { cn, formatDate, formatDateTime, titleCase } from "../lib/format";
 import type { Approval } from "../lib/types";
@@ -59,8 +58,25 @@ function priorityTone(priority: string | null): "critical" | "warning" | "sky" |
   return "neutral";
 }
 
+/** Explain exactly why the server will not accept a decision from this user. */
+function decisionBlockedCopy(approval: Approval): string {
+  switch (approval.decision_blocked_reason) {
+    case "separation_of_duties":
+      return "Separation of duties: you raised this request, so a different approver or administrator must decide it.";
+    case "risk_ceiling":
+      return `Your role can review this ${approval.risk}-risk request but cannot approve it. A role with higher approval authority must decide it.`;
+    case "missing_permission":
+      return "Your role does not include approval decision permission. Ask an administrator if you need it.";
+    case "tenant_scope":
+      return "This request belongs to another organisation and cannot be decided from this account.";
+    case "request_unavailable":
+      return "The underlying request is no longer available.";
+    default:
+      return "This request is no longer awaiting a decision.";
+  }
+}
+
 export function ApprovalCenterPage() {
-  const { has } = useAuth();
   const [view, setView] = useState<View>("pending");
   const [items, setItems] = useState<Approval[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -130,6 +146,11 @@ export function ApprovalCenterPage() {
     setNote("");
     setDialogError(null);
     setDialog(decision);
+  };
+
+  const quickDecision = (id: string, decision: "approve" | "reject") => {
+    setSelectedId(id);
+    startDecision(decision);
   };
 
   return (
@@ -263,7 +284,30 @@ export function ApprovalCenterPage() {
                       ) : null}
                     </td>
                     <td className="px-2.5 py-3 align-top">
-                      <div className="flex justify-end">
+                      <div className="flex flex-wrap justify-end gap-1.5">
+                        {item.status === "pending" && item.can_decide ? (
+                          <>
+                            <Button
+                              size="sm"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                quickDecision(item.id, "approve");
+                              }}
+                            >
+                              <ShieldCheck className="h-3.5 w-3.5" /> Approve
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="danger"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                quickDecision(item.id, "reject");
+                              }}
+                            >
+                              <XCircle className="h-3.5 w-3.5" /> Reject
+                            </Button>
+                          </>
+                        ) : null}
                         <Button
                           variant="outline"
                           size="sm"
@@ -436,7 +480,7 @@ export function ApprovalCenterPage() {
                   ) : null}
 
                   {selected.status === "pending" ? (
-                    selected.can_decide && has("approval:decide") ? (
+                    selected.can_decide ? (
                       <div className="flex flex-wrap gap-2 border-t border-border pt-3">
                         <Button size="sm" onClick={() => startDecision("approve")}>
                           <ShieldCheck className="h-4 w-4" /> Approve
@@ -451,10 +495,7 @@ export function ApprovalCenterPage() {
                     ) : (
                       <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11.5px] text-amber-800">
                         <ShieldX className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                        <p>
-                          You cannot decide this <strong>{selected.risk}</strong>-risk request. Approval authority is
-                          enforced server-side by the risk matrix.
-                        </p>
+                        <p>{decisionBlockedCopy(selected)}</p>
                       </div>
                     )
                   ) : (

@@ -1,6 +1,6 @@
 # Build status
 
-**Release:** 6.1.0
+**Release:** 6.1.1
 **Date:** 2026-12-13
 **Branch:** `main`
 **Status:** complete for the authorised scope; running and verified locally on
@@ -8,16 +8,33 @@ host port `8002`.
 
 ---
 
+## Current patch — 6.1.1 (2026-12-13)
+
+Patch release from review feedback: the password minimum is 8 characters,
+approvers get inline decision actions with a precise explanation when the server
+blocks a decision, the job-title dropdown no longer scrolls the page behind it,
+deterministic titles describe the reported symptoms (legacy placeholder titles
+are repaired once from the stored request), live-stream status reflects the real
+SSE state, and the README lists demo credentials plus role-by-role example
+tickets.
+
+Verified with **85 backend tests**, **18 frontend tests**, **7 Playwright
+journeys**, a production frontend build and a rebuilt container serving
+`/api/health` version `6.1.1` with existing data preserved (10 users,
+13 investigations, 180 audit rows).
+
+---
+
 ## Summary
 
-Release 6.1.0 closes the engineering gaps carried forward from the reference
+Release 6.1.0 closed the engineering gaps carried forward from the reference
 build. The sign-in surface remains a frosted-glass card over a Deep Storm network
 field and 3D constellation, using the exact five-swatch palette (Deep Storm
 `#1E293B`, Storm Gray `#344054`, Steel Blue `#7EA5C7`, Pale Sky `#DCEAF7`,
-Cloud White `#F8FAFC`). This release adds production-safe demo seeding,
+Cloud White `#F8FAFC`). That release added production-safe demo seeding,
 end-to-end coverage of the demo credential hand-off, and a Vite 8 / Vitest 5
 toolchain with **0 `npm audit` findings**. Every existing workflow, demo account
-and test remains intact; the release version is **6.1.0**.
+and test remained intact; the 6.1.0 baseline is preserved by the 6.1.1 patch.
 
 Phase 5 was the final integration and verification phase of the original build.
 It added an authoritative Alembic migration path, repaired a cross-investigation
@@ -68,9 +85,9 @@ degrades to a simple fade under `prefers-reduced-motion`.
 
 Registration now explains policy instead of failing opaque. A live meter
 (`frontend/src/components/PasswordMeter.tsx`) mirrors the backend rule
-(min 10 characters, upper, lower, digit; symbol recommended) and the form
-pre-validates before posting, so the reported 9-character password is rejected
-inline with "Password needs at least 10 characters". Server-side 422 responses
+(min 8 characters, upper, lower, digit; symbol recommended) and the form
+pre-validates before posting, so a 7-character password is rejected
+inline with "Password needs at least 8 characters". Server-side 422 responses
 also name the failing field and rule, and the UI maps `error.fields` to inline
 field errors. A one-click strong-password suggestion and copyable tenant join
 codes complete the form. The status pill reads the real `/api/health` response

@@ -79,6 +79,7 @@ export function JobTitleCombobox({
   const [activeIndex, setActiveIndex] = useState(0);
 
   const rootRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
@@ -129,8 +130,15 @@ export function JobTitleCombobox({
 
   useEffect(() => {
     if (!open) return;
-    // jsdom (unit tests) does not implement scrollIntoView.
-    optionRefs.current[activeIndex]?.scrollIntoView?.({ block: "nearest" });
+    // Scroll only the option list. `scrollIntoView` also scrolls the page, which
+    // produced the double-scroll effect while the chooser was open.
+    const list = listRef.current;
+    const node = optionRefs.current[activeIndex];
+    if (!list || !node) return;
+    const top = node.offsetTop;
+    const bottom = top + node.offsetHeight;
+    if (top < list.scrollTop) list.scrollTop = top;
+    else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
   }, [activeIndex, open]);
 
   const openList = () => {
@@ -211,7 +219,7 @@ export function JobTitleCombobox({
       {error ? <p className="mt-1 text-[11px] text-critical">{error}</p> : null}
 
       {open ? (
-        <div className="absolute z-30 mt-1 w-full overflow-hidden rounded-xl border border-border bg-white shadow-lift">
+        <div className="absolute z-30 mt-1 w-full overflow-hidden overscroll-contain rounded-xl border border-border bg-white shadow-lift">
           <div className="relative border-b border-border p-2">
             <Search className="pointer-events-none absolute left-4 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
             <input
@@ -233,9 +241,10 @@ export function JobTitleCombobox({
 
           <ul
             id={listId}
+            ref={listRef}
             role="listbox"
             aria-label="Job titles"
-            className="max-h-[280px] overflow-y-auto py-1"
+            className="relative max-h-[min(280px,45vh)] overflow-y-auto overscroll-contain py-1"
           >
             {flat.length === 0 ? (
               <li className="px-3 py-6 text-center text-[12px] text-slate-500">

@@ -67,6 +67,13 @@ _COLUMNS: dict[str, dict[str, str]] = {
 
 _DEFAULT_ORG_ID = "org_northwind"
 
+# Titles that older deterministic runs could emit before the interpretation
+# rules were made specific. Repairing them is idempotent and preserves the row.
+_PLACEHOLDER_TITLES = (
+    "Unspecified service disruption",
+    "Unspecified service degradation",
+)
+
 
 def _add_missing_columns() -> None:
     inspector = inspect(engine)
@@ -195,6 +202,45 @@ def _backfill() -> None:
             )
 
 
+def _repair_placeholder_titles() -> None:
+    """Replace legacy placeholder titles with a title derived from the request.
+
+    The text was persisted by an older fallback implementation; the underlying
+    request is unchanged, so a deterministic re-derivation is safe, idempotent
+    and avoids showing "Unspecified service disruption" to reviewers.
+    """
+    from .agents import fallback
+    from .db import SessionLocal
+    from .models import Investigation
+
+    with SessionLocal() as session:
+        rows = list(
+            session.query(Investigation)
+            .filter(Investigation.title.in_(_PLACEHOLDER_TITLES))
+            .all()
+        )
+        repaired = 0
+        for inv in rows:
+            try:
+                interpretation = fallback.interpret(
+                    inv.request or "",
+                    inv.business_context,
+                    list(inv.affected_services or []),
+                )
+            except Exception:  # pragma: no cover - defensive
+                continue
+            if not interpretation.title or interpretation.title in _PLACEHOLDER_TITLES:
+                continue
+            inv.title = interpretation.title
+            if isinstance(inv.interpretation, dict):
+                inv.interpretation = {**inv.interpretation, "title": interpretation.title}
+            session.add(inv)
+            repaired += 1
+        if repaired:
+            session.commit()
+            logger.info("repaired %s placeholder investigation title(s)", repaired)
+
+
 def migrate() -> None:
     """Create new tables, add missing columns and backfill tenant data."""
     Base.metadata.create_all(bind=engine)
@@ -203,3 +249,7 @@ def migrate() -> None:
         _backfill()
     except Exception:  # pragma: no cover - never block startup on backfill
         logger.exception("schema backfill failed; existing rows may need manual attention")
+    try:
+        _repair_placeholder_titles()
+    except Exception:  # pragma: no cover - never block startup on data repair
+        logger.exception("placeholder title repair failed")

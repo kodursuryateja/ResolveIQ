@@ -190,7 +190,7 @@ export function InvestigationWorkspacePage() {
     return () => window.clearInterval(timer);
   }, [id, terminal, load]);
 
-  useWorkflowStream({
+  const stream = useWorkflowStream({
     investigationId: id ?? null,
     enabled: streamEnabled,
     since: 0,
@@ -419,8 +419,9 @@ export function InvestigationWorkspacePage() {
         <div className="mb-3 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11.5px] leading-relaxed text-amber-800">
           <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           <p>
-            Deterministic fallback mode: no Gemini API key is configured, so reasoning is rule-based. Every field is
-            labelled accordingly — nothing here claims to be model-generated.
+            Deterministic mode: this investigation was produced by ResolveIQ's built-in rules engine instead of a live
+            language model, so every result is reproducible and labelled as such. Set <code>GEMINI_API_KEY</code> on the
+            server to enable model-assisted reasoning.
           </p>
         </div>
       ) : null}
@@ -557,14 +558,28 @@ export function InvestigationWorkspacePage() {
                   ))}
                 </div>
                 <div className="flex items-center gap-2 pb-1">
-                  <span className="inline-flex items-center gap-1 text-[10.5px] font-medium text-slate-500">
-                    {streamEnabled ? (
+                  <span
+                    className={cn(
+                      "inline-flex items-center gap-1 text-[10.5px] font-medium",
+                      stream.connected ? "text-emerald-600" : "text-slate-500",
+                    )}
+                    title={stream.error ?? undefined}
+                  >
+                    {stream.connected ? (
                       <>
                         <Wifi className="h-3 w-3 text-success" /> live stream
                       </>
+                    ) : stream.error ? (
+                      <>
+                        <WifiOff className="h-3 w-3 text-amber-500" /> stream retrying
+                      </>
+                    ) : streamEnabled ? (
+                      <>
+                        <Loader2 className="h-3 w-3 animate-spin text-slate-400" /> connecting stream
+                      </>
                     ) : (
                       <>
-                        <WifiOff className="h-3 w-3 text-slate-400" /> stream closed
+                        <CheckCircle2 className="h-3 w-3 text-slate-400" /> stream complete
                       </>
                     )}
                   </span>

@@ -49,10 +49,12 @@ def test_full_investigation_with_approval_and_verification(client, tokens):
     assert approval["params_hash"]
     # Separation of duties: the responder who raised the request cannot approve it.
     assert approval["can_decide"] is False
+    assert approval["decision_blocked_reason"] == "separation_of_duties"
     approver_view = client.get(
         f"/api/investigations/{investigation_id}/timeline", headers=tokens["approver"]
     ).json()["approval"]
     assert approver_view["can_decide"] is True
+    assert approver_view["decision_blocked_reason"] is None
 
     invocation_phases = {t["phase"] for t in timeline["tool_invocations"]}
     assert "knowledge" in invocation_phases or "diagnostic" in invocation_phases

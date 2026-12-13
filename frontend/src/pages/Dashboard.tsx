@@ -571,7 +571,18 @@ function ApproverDashboard() {
                     </div>
                     <p className="mt-1 truncate text-[12.5px] font-medium text-storm">{titleCase(approval.action_type)}</p>
                     <p className="mt-0.5 truncate text-[11px] text-slate-500">{approval.target}</p>
-                    <p className="mt-1 text-[10.5px] text-slate-400">{approval.can_decide ? "You can decide this" : "Ceiling or separation-of-duties limit applies"} · {relativeTime(approval.requested_at)}</p>
+                    <p className="mt-1 text-[10.5px] text-slate-400">
+                      {approval.can_decide
+                        ? "You can decide this"
+                        : approval.decision_blocked_reason === "separation_of_duties"
+                          ? "You raised this request — a different approver must decide"
+                          : approval.decision_blocked_reason === "risk_ceiling"
+                            ? "Above your approval risk ceiling"
+                            : approval.decision_blocked_reason === "missing_permission"
+                              ? "Your role cannot approve"
+                              : "Waiting for a different approver"}{" "}
+                      · {relativeTime(approval.requested_at)}
+                    </p>
                   </Link>
                 ))}
               </div>

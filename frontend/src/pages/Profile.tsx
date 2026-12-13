@@ -234,14 +234,14 @@ export function ProfilePage() {
                 <Input id="current-password" type="password" autoComplete="current-password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} required />
               </div>
               <div>
-                <Label htmlFor="new-password" hint="10+ chars, upper, lower, digit">New password</Label>
+                <Label htmlFor="new-password" hint="8+ chars, upper, lower, digit">New password</Label>
                 <Input id="new-password" type="password" autoComplete="new-password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required />
               </div>
               <div>
                 <Label htmlFor="confirm-password">Confirm new password</Label>
                 <Input id="confirm-password" type="password" autoComplete="new-password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} required />
               </div>
-              <Button type="submit" size="sm" variant="outline" loading={changing} disabled={!currentPassword || newPassword.length < 10}>
+              <Button type="submit" size="sm" variant="outline" loading={changing} disabled={!currentPassword || newPassword.length < 8}>
                 Change password
               </Button>
             </form>

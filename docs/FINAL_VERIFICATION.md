@@ -158,11 +158,12 @@ The shell hard-coded `v3.0` while the API reported `4.0.0`. Both are now 5.0.0.
 ### 4.5 Opaque registration validation
 
 A real registration attempt with the password `Surya@123` failed with
-`Request failed — The request payload is invalid.` The password is 9 characters
-while `RegisterRequest` requires at least 10, so the API correctly returned 422
+`Request failed — The request payload is invalid.` The password did not meet the
+minimum length (10 characters at the time of the audit; the current policy
+requires 8), so the API correctly returned 422
 with `fields[0].loc = body.password`, but the interface discarded the field
 detail. Fixed at three layers: the backend validation handler now returns
-`Password must be at least 10 characters long.` while preserving the
+`Password must be at least 8 characters long.` while preserving the
 `validation_error` code and `fields`, the form maps server field errors inline,
 and the client blocks invalid passwords before sending, with a live policy meter
 and rule checklist. Regression tests cover the backend message and the

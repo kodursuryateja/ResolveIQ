@@ -41,9 +41,9 @@ without hurting contrast.
 |---|---|---|
 | `login/login-3d-desktop.png` | 1440 × 1000 | 3D incident constellation behind the frosted-glass sign-in card, with the live `/api/health` version pill |
 | `login/login-3d-mobile.png` | 390 × 844, 2× scale | Mobile sign-in with the glass card and scene kept clear of the form |
-| `login/register-password-guidance.png` | 1440 × 1000 | Registration with `Surya@123`: the meter and checklist show the unmet length rule before submission |
-| `login/register-validation.png` | 1440 × 1000 | Client-side rejection with an inline `Password needs at least 10 characters` message, not an opaque payload error |
-| `login/demo-account-filled.png` | 1440 × 1000 | After clicking Ava Mensah: both fields filled, chooser collapsed and a v6.1.0 confirmation toast stating the credentials are in the form |
+| `login/register-password-guidance.png` | 1440 × 1000 | Registration with `Surya@1`: the meter and checklist show the unmet length rule before submission |
+| `login/register-validation.png` | 1440 × 1000 | Client-side rejection with an inline `Password needs at least 8 characters` message, not an opaque payload error |
+| `login/demo-account-filled.png` | 1440 × 1000 | After clicking Ava Mensah: both fields filled, chooser collapsed and a v6.1.1 confirmation toast stating the credentials are in the form |
 
 ## Approval lifecycle
 

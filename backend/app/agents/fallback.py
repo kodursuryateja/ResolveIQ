@@ -28,7 +28,7 @@ from .schemas import (
 )
 
 TYPE_KEYWORDS: list[tuple[str, str, list[str]]] = [
-    ("payment_failure", r"payment|checkout|capture|refund|revenue|orders? (are |getting )?cancel|billing|transaction", ["payment-service", "order-service", "ledger-service"]),
+    ("payment_failure", r"payment|checkout|capture|refund|revenue|orders?[^.]{0,40}cancell?(ed|ing|ations?)|cancel+ed orders?|billing|transaction", ["payment-service", "order-service", "ledger-service"]),
     ("authentication_failure", r"log ?in|login|sso|sign[- ]?in|authenticat|password|mfa|401|token", ["identity-service", "redis-session"]),
     ("database_connectivity", r"database|postgres|db|connection pool|pool exhaust|query|sql", ["payment-db", "order-db"]),
     ("network_issue", r"network|dns|tls|certificate|connectivity|timeout|latency|502|503|504|502s", ["api-gateway"]),
@@ -122,15 +122,32 @@ def interpret(request: str, context: str | None, provided: list[str], clarificat
     if not symptoms:
         symptoms.append("Unspecified service degradation")
 
-    title = {
-        "payment_failure": "Payment capture failures impacting orders and revenue",
-        "authentication_failure": "Authentication failures blocking user access",
-        "database_connectivity": "Database connectivity degradation",
-        "network_issue": "Network/connectivity errors affecting service availability",
-        "deployment_regression": "Suspected deployment regression",
-        "performance_degradation": "Performance degradation in critical service path",
-        "api_outage": "API availability incident",
-    }.get(incident_type, "Unspecified service disruption")
+    # The title must only claim what the reporter actually described.  An order
+    # cancellation is not automatically a payment-capture failure, so the
+    # payment title is reserved for reports that mention the payment path.
+    payment_path = bool(re.search(r"payment|capture|refund|billing|transaction|revenue", blob))
+    order_cancellation = bool(re.search(r"order|cancel", blob))
+    if incident_type == "payment_failure":
+        title = (
+            "Payment capture failures impacting orders and revenue"
+            if payment_path
+            else "Order processing disruption cancelling customer orders"
+        )
+    elif incident_type == "unknown":
+        title = (
+            "Order processing disruption cancelling customer orders"
+            if order_cancellation
+            else "Service disruption requiring triage"
+        )
+    else:
+        title = {
+            "authentication_failure": "Authentication failures blocking user access",
+            "database_connectivity": "Database connectivity degradation",
+            "network_issue": "Network/connectivity errors affecting service availability",
+            "deployment_regression": "Suspected deployment regression",
+            "performance_degradation": "Performance degradation in critical service path",
+            "api_outage": "API availability incident",
+        }.get(incident_type, "Service disruption requiring triage")
 
     return Interpretation(
         title=title,

@@ -11,7 +11,7 @@ export interface PasswordRule {
 /** Mirrors the server policy in `backend/app/security.py` and the request schema. */
 export function passwordRules(password: string): PasswordRule[] {
   return [
-    { id: "length", label: "At least 10 characters", ok: password.length >= 10 },
+    { id: "length", label: "At least 8 characters", ok: password.length >= 8 },
     { id: "upper", label: "An uppercase letter", ok: /[A-Z]/.test(password) },
     { id: "lower", label: "A lowercase letter", ok: /[a-z]/.test(password) },
     { id: "digit", label: "A digit", ok: /\d/.test(password) },

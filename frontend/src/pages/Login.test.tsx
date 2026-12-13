@@ -26,7 +26,7 @@ function mockDemoAccounts(accounts: DemoAccount[] = []) {
         });
       }
       if (url.includes("/health")) {
-        return new Response(JSON.stringify({ status: "ok", version: "6.1.0" }), {
+        return new Response(JSON.stringify({ status: "ok", version: "6.1.1" }), {
           status: 200,
           headers: { "Content-Type": "application/json" },
         });
@@ -106,16 +106,16 @@ describe("login screen", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Register" }));
     fireEvent.change(screen.getByLabelText("Full name"), { target: { value: "Surya Teja" } });
     fireEvent.change(screen.getByLabelText("Work email"), { target: { value: "surya@gmail.com" } });
-    fireEvent.change(screen.getByLabelText(/^Password/, { selector: "input" }), { target: { value: "Surya@123" } });
+    fireEvent.change(screen.getByLabelText(/^Password/, { selector: "input" }), { target: { value: "Surya@1" } });
 
-    // The live policy explains exactly why this 9-character password fails.
-    expect(screen.getByText("At least 10 characters")).toBeInTheDocument();
+    // The live policy explains exactly why this 7-character password fails.
+    expect(screen.getByText("At least 8 characters")).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent(/needs work/i);
 
     fireEvent.click(screen.getByRole("button", { name: /Create business account/i }));
 
     expect(await screen.findByText(/please correct the highlighted fields/i)).toBeInTheDocument();
-    expect(screen.getByText(/password needs at least 10 characters/i)).toBeInTheDocument();
+    expect(screen.getByText(/password needs at least 8 characters/i)).toBeInTheDocument();
 
     const registerCalls = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.filter((call) =>
       String(call[0]).includes("/auth/register"),
@@ -128,7 +128,8 @@ describe("login screen", () => {
     renderLogin();
 
     fireEvent.click(screen.getByRole("tab", { name: "Register" }));
-    fireEvent.change(screen.getByLabelText(/^Password/, { selector: "input" }), { target: { value: "Surya@1234" } });
+    // Exactly the new minimum length, with upper, lower and digit, is strong.
+    fireEvent.change(screen.getByLabelText(/^Password/, { selector: "input" }), { target: { value: "Abcdef1!" } });
 
     expect(screen.getByRole("status")).toHaveTextContent(/strong/i);
   });

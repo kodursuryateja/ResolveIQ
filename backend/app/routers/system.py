@@ -18,7 +18,7 @@ from ..security import RISK_APPROVAL_MATRIX, ROLE_PERMISSIONS, ROLES, require
 from ..seed import demo_credentials
 from ..tools import registry
 
-VERSION = "6.1.0"
+VERSION = "6.1.1"
 router = APIRouter(tags=["System"])
 _STARTED_AT = time.monotonic()
 

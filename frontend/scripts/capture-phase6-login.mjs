@@ -46,11 +46,11 @@ try {
   await page.getByRole("tab", { name: "Register" }).click();
   await page.getByLabel("Full name").fill("Surya Teja");
   await page.getByLabel("Work email").fill("surya@gmail.com");
-  await page.locator("input#password").fill("Surya@123");
+  await page.locator("input#password").fill("Surya@1");
   await page.waitForTimeout(500);
   await shot(page, "register-password-guidance");
 
-  // The 9-character password is blocked client-side, so the explanation is
+  // The 7-character password is blocked client-side, so the explanation is
   // rendered inline instead of an opaque server payload error.
   await page.getByRole("button", { name: /Create business account/i }).click();
   await page.waitForTimeout(500);
