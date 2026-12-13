@@ -28,7 +28,7 @@ reference build:
 | Body of tests | 74 backend / 5 E2E | **79 backend / 6 E2E** |
 
 The API and UI report **6.1.0** / **v6.1**. The live container was rebuilt from
-the 6.1.0 tree, recreated, and retained all data (10 users, 11 investigations).
+the 6.1.0 tree, recreated, and retained all data (10 users, 12 investigations).
 
 ---
 
@@ -325,9 +325,9 @@ which also completed with conclusion **success**:
 | Screenshots | **Verified** (with historical gap) | 25 Phase 5, 8 Phase 2, 3 Phase 3; Phase 1/4 notes |
 | Reference-aligned interface (Phase 6) | **Verified** | Centred Cloud White card on Deep Storm network field; exact five-swatch palette; 8 Phase 6 screenshots; `Login.test.tsx` |
 | Documentation suite | **Verified** | README + root reports + 10 docs + architecture SVGs + Phase 6 provenance |
-| Backend tests | **Verified** | 79 passed (25.87 s), incl. production guards |
-| Frontend tests/build | **Verified** | 18 passed in 4 files; production build passed (3.63 s) |
-| E2E tests | **Verified** | 6 passed (27.0 s), incl. the demo hand-off |
+| Backend tests | **Verified** | 79 passed (26.13 s), incl. production guards |
+| Frontend tests/build | **Verified** | 18 passed in 4 files; production build passed (2.62 s) |
+| E2E tests | **Verified** | 6 passed (31.5 s), incl. the demo hand-off |
 | GitHub sync | **Verified** | local `main` == `origin/main` at the 6.1.0 head |
 | CI execution | **See section 9** | GitHub Actions run on the 6.1.0 head |
 | Public deployment | **Blocked** | No authorised hosting account/domain/registry credentials |

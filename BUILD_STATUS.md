@@ -37,10 +37,10 @@ provided or authorised.
 
 | Suite | Command | Result |
 |---|---|---|
-| Backend | `python -m pytest tests -q` | **79 passed**, 3 warnings, 25.87 s |
-| Frontend build | `npm run build` | TypeScript + Vite 8 passed, 3.63 s |
-| Frontend unit | `npm run test` | **18 passed** in 4 files, 7.89 s |
-| End-to-end | `npx playwright test` (deterministic server) | **6 passed**, 27.0 s |
+| Backend | `python -m pytest tests -q` | **79 passed**, 3 warnings, 26.13 s |
+| Frontend build | `npm run build` | TypeScript + Vite 8 passed, 2.62 s |
+| Frontend unit | `npm run test` | **18 passed** in 4 files, 5.16 s |
+| End-to-end | `npx playwright test` (deterministic server) | **6 passed**, 31.5 s |
 | Dependency audit | `npm audit` | **0 vulnerabilities** (production and development) |
 
 Backend coverage includes auth/RBAC, tenancy isolation, lifecycle, RAG,

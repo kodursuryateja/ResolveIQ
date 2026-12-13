@@ -48,10 +48,10 @@ semantic versioning for application releases.
 
 ### Verified
 
-- Backend **79 passed** (25.87 s); frontend **18 passed** (7.89 s); production
-  build passed (3.63 s); Playwright **6 passed** (27.0 s).
+- Backend **79 passed** (26.13 s); frontend **18 passed** (5.16 s); production
+  build passed (2.62 s); Playwright **6 passed** (31.5 s).
 - Live container healthy on port 8002 with `/api/health` version `6.1.0`; data
-  preserved (10 users, 11 investigations).
+  preserved (10 users, 12 investigations).
 - Login evidence regenerated (desktop glass/3D, mobile, password guidance,
   inline validation and the demo hand-off).
 

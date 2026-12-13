@@ -205,7 +205,7 @@ silent demo seeding in production.
 - Backend **79 passed**; frontend **18 passed**; build passed; Playwright
   **6 passed**; `npm audit` **0**.
 - Container rebuilt and healthy on port 8002 with version `6.1.0`; 10 users and
-  11 investigations preserved.
+  12 investigations preserved.
 - Desktop and 390 px login captures regenerated.
 
 See [FINAL_VERIFICATION.md](FINAL_VERIFICATION.md) for the evidence table.
