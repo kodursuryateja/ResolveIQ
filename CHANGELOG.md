@@ -6,6 +6,32 @@ semantic versioning for application releases.
 
 ---
 
+## [6.1.2] — 2026-12-13 — Live model activation and accurate fallback wording
+
+### Fixed
+
+- Docker Compose now receives `GEMINI_API_KEY` from the repository-root `.env`.
+  A key that existed only in `backend/.env` was never passed to the container,
+  so `/api/health` reported `llm_configured: false` and every investigation ran
+  deterministically even though the key was valid.
+- The default primary model is `gemini-3-flash-preview` with
+  `gemini-3.5-flash-lite` as fallback and a 60-second deadline.
+  `gemini-3.5-flash` spent its whole output budget on internal reasoning and
+  could exceed the previous 45-second deadline before emitting text.
+- Sidebar and investigation-banner copy describes the rules engine without
+  asserting that no API key exists, and no longer tells operators to set a key
+  on historical deterministic runs.
+- Embedding indexing raises instead of silently mixing hashing and Gemini
+  vectors. A transient query failure falls back for that call only, and startup
+  repairs only documents whose stored vector dimension is wrong.
+
+### Documentation
+
+- README explains the difference between the Compose root `.env` and
+  `backend/.env`, and records the live verification run.
+
+---
+
 ## [6.1.1] — 2026-12-13 — Review feedback fixes
 
 ### Changed

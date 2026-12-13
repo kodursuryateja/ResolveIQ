@@ -3,7 +3,7 @@
 **Agentic AI for enterprise IT incident investigation and resolution.**
 
 ResolveIQ is a **multi-tenant enterprise platform** with five role-specific
-workspaces â€” customer, administrator, IT responder, approver and vendor â€” built
+workspaces — customer, administrator, IT responder, approver and vendor — built
 around a stateful, evidence-backed investigation engine. It interprets a
 business-language request, builds a plan, retrieves internal runbooks, calls real
 diagnostic APIs, forms evidence-linked hypotheses, verifies every factual claim,
@@ -19,7 +19,33 @@ recommendation as an executed or verified fix unless the backend can prove it.
 
 ---
 
-## Release 6.1.1 â€” review feedback fixes
+## Release 6.1.2 — live Gemini activation and fallback accuracy
+
+A deployment and configuration patch. The Gemini key was present in
+`backend/.env`, but Docker Compose only interpolates the repository-root
+`.env`; the container therefore started with an empty key, every investigation
+fell back to the rules engine, and the workspace banner implied that no key
+existed. The key is now supplied to Compose, the default model answers within
+the request deadline, and run-level wording no longer makes claims about server
+configuration.
+
+| Area | Fix |
+|---|---|
+| **Live reasoning** | Compose receives `GEMINI_API_KEY` from the root `.env`. `/api/health` reports `llm_configured: true` and investigations run with `mode: live`. |
+| **Model defaults** | Primary `gemini-3-flash-preview`, fallback `gemini-3.5-flash-lite`, 60-second deadline. `gemini-3.5-flash` consumed its output budget on internal reasoning and exceeded the previous 45-second deadline. |
+| **Honest fallback wording** | The sidebar and investigation banner describe the rules engine without asserting that no key exists, and the “set a key” instruction is gone from historical deterministic runs. |
+| **Embedding consistency** | Indexing raises instead of silently mixing hashing and Gemini vectors, a transient query failure falls back for that call only, and startup repairs only the documents whose vector dimension is wrong. |
+| **Documentation** | Clarified that Docker Compose reads the repository-root `.env`, while `backend/.env` is used only when the API runs directly from `backend/`. |
+
+Verified with **89 backend tests**, **18 frontend tests**, **7 Playwright
+journeys**, a production frontend build and a rebuilt container. A live
+investigation (`INC-2026-0015`) completed with **13 Gemini calls**, **5
+knowledge chunks and 12 tool evidence items**, paused for human approval, and
+finished `resolved_verified`.
+
+---
+
+## Release 6.1.1 — review feedback fixes
 
 A focused patch release addressing usability and wording issues found during
 the review pass. No schema, data or permission model changed, so existing
@@ -28,7 +54,7 @@ volumes, users and investigations are preserved.
 | Area | Fix |
 |---|---|
 | **Password policy** | Registration, password change and administrator-created accounts now accept **8 characters** (uppercase, lowercase and digit still required; symbol optional). The live meter, hints, client validation and server 422 message all match. |
-| **Approval Center** | Reviewers with authority now get inline **Approve / Reject** actions on each pending row as well as in the detail dialog. When a decision is blocked, the API returns a machine-readable reason and the UI explains it precisely â€” separation of duties, risk ceiling, missing permission, tenant scope or non-pending state. |
+| **Approval Center** | Reviewers with authority now get inline **Approve / Reject** actions on each pending row as well as in the detail dialog. When a decision is blocked, the API returns a machine-readable reason and the UI explains it precisely — separation of duties, risk ceiling, missing permission, tenant scope or non-pending state. |
 | **Job-title chooser** | Keyboard navigation scrolls only the option list; the page no longer scrolls behind the open dropdown, and wheel/touch scrolling is contained at the list edges. |
 | **Deterministic wording** | Order-cancellation reports are titled from what the reporter actually described instead of a placeholder such as "Unspecified service disruption". The deterministic-mode banner explains the rule-based engine honestly without assuming why a run was deterministic. |
 | **Live stream status** | The workspace reports **live stream**, **connecting stream**, **stream retrying** or **stream complete** from the real SSE state instead of showing "stream closed" for every non-streaming view. Finished readers are released explicitly to avoid browser "stream closed" console noise. |
@@ -40,7 +66,7 @@ journeys**, a production frontend build and a rebuilt container serving
 
 ---
 
-## Release 6.1.0 â€” hardened authentication and operations
+## Release 6.1.0 — hardened authentication and operations
 
 The final phase closes the engineering gaps carried forward from the reference
 build. The product now has a frosted-glass sign-in card over the same Deep Storm
@@ -74,7 +100,7 @@ Full evidence: [`docs/FINAL_VERIFICATION.md`](docs/FINAL_VERIFICATION.md) and
 
 ---
 
-## Release 5.0.0 â€” verified end to end
+## Release 5.0.0 — verified end to end
 
 The final phase was a live, adversarial audit of the whole product, not a demo
 run. It found and fixed two real defects (a shared LangGraph checkpoint that
@@ -89,7 +115,7 @@ completed a full live investigation.
 | **Backend tests** | **70 passed** |
 | **Frontend** | TypeScript + Vite build passed; **13 Vitest tests passed** |
 | **Browser journeys** | **4 Playwright tests passed** |
-| **Migrations** | `0001` â†’ `0002` â†’ `0003`; fresh, legacy and production databases clean; 22 tables |
+| **Migrations** | `0001` → `0002` → `0003`; fresh, legacy and production databases clean; 22 tables |
 | **Docker** | Reproducible BuildKit build exit 0; image booted healthy and promoted |
 | **Backup/restore** | Dump + data archive restored into an isolated database and served by a throwaway container |
 | **UI evidence** | 25 screenshots in [`docs/screenshots/phase-5/`](docs/screenshots/phase-5/) |
@@ -109,9 +135,9 @@ Full evidence: [`docs/FINAL_VERIFICATION.md`](docs/FINAL_VERIFICATION.md) and
 | No simulated agent progress | Every step is emitted by executing LangGraph nodes and persisted as a `WorkflowEvent`; the UI tails the persisted log over SSE. |
 | Real external API calls | `check_service_health` performs live HTTP probes against an allowlist, with SSRF blocking for private/link-local targets and redirects. |
 | Human approval cannot be bypassed | The action gate is server-side: permission check + risk matrix + parameter-hash integrity + idempotency. Rejected requests never execute. |
-| Recommended â‰  executed â‰  verified | Three separate fields (`recommended_remediation`, execution record, `resolution_status`) and a dedicated verification result. The demo GitHub adapter returns `verified: false`, producing `demo_execution_unverified`. |
+| Recommended ≠ executed ≠ verified | Three separate fields (`recommended_remediation`, execution record, `resolution_status`) and a dedicated verification result. The demo GitHub adapter returns `verified: false`, producing `demo_execution_unverified`. |
 | Hallucinations are removed, not hidden | Claim-level verification checks citation existence, content overlap and contradiction against tool output; unsupported claims are struck from the report. |
-| Metrics are measured or null | Evaluation reports `null` (rendered as â€œUnavailableâ€) when a denominator is zero. No placeholder scores. |
+| Metrics are measured or null | Evaluation reports `null` (rendered as “Unavailable”) when a denominator is zero. No placeholder scores. |
 | Tenant isolation is server-side | Every list, detail, timeline, SSE stream, report, download, notification, approval and billing response is scoped by the authenticated user's organisation, ownership or vendor assignment. Cross-tenant reads return 404. |
 | Privileged roles cannot be self-assigned | Public registration only creates a `customer` account inside the organisation matching the join code. Admin, approver, responder and vendor accounts are created by an organisation administrator. |
 | Job title is not a role | The server-owned job-title catalogue (grouped, searchable) records a *requested* role. A title change never escalates access; only an administrator of the same tenant can approve the request, and approval revokes existing sessions. |
@@ -122,29 +148,29 @@ Full evidence: [`docs/FINAL_VERIFICATION.md`](docs/FINAL_VERIFICATION.md) and
 
 ```
 React 18 + TypeScript + Vite + Tailwind + Framer Motion + Recharts
-        â”‚  fetch + bearer auth + SSE (token never in the URL)
-        â–¼
+        │  fetch + bearer auth + SSE (token never in the URL)
+        ▼
 FastAPI + Pydantic + SQLAlchemy
-        â”‚
-        â”œâ”€â”€ Auth & tenancy: PBKDF2 passwords, JWT sessions, five roles,
-        â”‚     org scoping, ownership/assignment checks, revocable token version
-        â”‚
-        â”œâ”€â”€ Service-request lifecycle (persisted transitions) + audit + notifications
-        â”‚
-        â”œâ”€â”€ LangGraph state machine (SQLite checkpointer, resumable interrupts)
-        â”‚     interpret â†’ plan â†’ retrieve â†’ diagnose â†’ analyse
-        â”‚     â†’ resolve â†’ approval (interrupt) â†’ execute â†’ verify â†’ report
-        â”‚
-        â”œâ”€â”€ Tool registry (allowlisted, typed, timed out, retried)
-        â”‚     â”œâ”€â”€ check_service_health      (live HTTP, SSRF-guarded)
-        â”‚     â”œâ”€â”€ enterprise_knowledge_search
-        â”‚     â”œâ”€â”€ github_* read tools        (demo adapter, labelled)
-        â”‚     â””â”€â”€ github_create_issue        (approval required, idempotent)
-        â”‚
-        â”œâ”€â”€ RAG: ChromaDB primary, SQLite cosine fallback
-        â”‚     Gemini embeddings when configured, deterministic hashing otherwise
-        â”‚
-        â””â”€â”€ SQLite (dev) / PostgreSQL (production) + audit log + evaluation runs
+        │
+        ├── Auth & tenancy: PBKDF2 passwords, JWT sessions, five roles,
+        │     org scoping, ownership/assignment checks, revocable token version
+        │
+        ├── Service-request lifecycle (persisted transitions) + audit + notifications
+        │
+        ├── LangGraph state machine (SQLite checkpointer, resumable interrupts)
+        │     interpret → plan → retrieve → diagnose → analyse
+        │     → resolve → approval (interrupt) → execute → verify → report
+        │
+        ├── Tool registry (allowlisted, typed, timed out, retried)
+        │     ├── check_service_health      (live HTTP, SSRF-guarded)
+        │     ├── enterprise_knowledge_search
+        │     ├── github_* read tools        (demo adapter, labelled)
+        │     └── github_create_issue        (approval required, idempotent)
+        │
+        ├── RAG: ChromaDB primary, SQLite cosine fallback
+        │     Gemini embeddings when configured, deterministic hashing otherwise
+        │
+        └── SQLite (dev) / PostgreSQL (production) + audit log + evaluation runs
 ```
 
 Full detail: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
@@ -217,7 +243,7 @@ uvicorn app.main:app --reload --port 8000
 # Frontend (second terminal)
 cd frontend
 npm install
-npm run dev                    # http://localhost:5173 (proxies /api â†’ :8000)
+npm run dev                    # http://localhost:5173 (proxies /api → :8000)
 ```
 
 The API docs are at <http://localhost:8000/api/docs>.
@@ -244,8 +270,8 @@ lowercase letter and a digit; a symbol is recommended but optional. The live
 password meter mirrors the server rule.
 
 Demo users and the labelled credential chooser only exist when
-`SEED_DEMO_USERS=true` (as shipped for the review stack). Set it to `false` â€”
-mandatory before handling real data â€” and the account-listing endpoint returns
+`SEED_DEMO_USERS=true` (as shipped for the review stack). Set it to `false` —
+mandatory before handling real data — and the account-listing endpoint returns
 nothing. The login form never pre-fills credentials; choosing a demo account is
 an explicit click, and the hand-off is confirmed by a card glow, field flash,
 collapsed chooser, focused email field and a short status toast. In production,
@@ -260,8 +286,8 @@ sessions separate) and use **New Investigation** with the suggested text.
 
 | Account | Example request | What to observe |
 |---|---|---|
-| `customer@resolveiq.demo` | *"Customers are experiencing payment failures at checkout and some orders are being cancelled. Please investigate and recommend a resolution."* â€” services `payment-service, checkout-api` | A business request is created with a request ID, lifecycle timeline and conversation. The customer sees only their own requests. |
-| `responder@resolveiq.demo` | *"Employees cannot sign in to the internal application after this morning's release. Identify the cause and propose a fix."* â€” service `identity-service` | Triage, assignment and priority controls, the three-panel investigation workspace (timeline, evidence, report), and a remediation plan that pauses for approval. |
+| `customer@resolveiq.demo` | *"Customers are experiencing payment failures at checkout and some orders are being cancelled. Please investigate and recommend a resolution."* — services `payment-service, checkout-api` | A business request is created with a request ID, lifecycle timeline and conversation. The customer sees only their own requests. |
+| `responder@resolveiq.demo` | *"Employees cannot sign in to the internal application after this morning's release. Identify the cause and propose a fix."* — service `identity-service` | Triage, assignment and priority controls, the three-panel investigation workspace (timeline, evidence, report), and a remediation plan that pauses for approval. |
 | `approver@resolveiq.demo` | Open the pending approval raised by the responder's investigation | Risk-scoped Approve / Reject / Request Changes, supporting evidence, parameter hash and the immutable decision history. |
 | `admin@resolveiq.demo` | *"Order confirmations are delayed and a small number of orders were cancelled automatically. Investigate the order processing path."* | The full organisation control room: every tenant request, audit trail, members, vendors, role requests and settings. The Approval Center explains any decision it blocks (for example, you cannot approve a request you raised yourself). |
 | `vendor@resolveiq.demo` | Any Northwind request assigned to **Acme Cloud Services** | The vendor workspace shows only requests assigned to that vendor, with commenting and no user, billing or request-creation surfaces. |
@@ -276,16 +302,20 @@ live Gemini reasoning; every artefact is labelled with the mode that produced it
 ## Docker
 
 ```bash
-cp .env.example .env                   # set SECRET_KEY and (optionally) GEMINI_API_KEY
+cp .env.example .env                   # root .env: set SECRET_KEY and GEMINI_API_KEY
 docker buildx build --progress=plain --load -t resolveiq:local .
 docker compose up -d --no-build
 open http://localhost:8002
 ```
 
+Docker Compose interpolates the **repository-root** `.env`. A key placed only
+in `backend/.env` is not passed to the container; that file is used when the
+API runs directly from `backend/`.
+
 Compose runs two services:
 
-- `app` â€” multi-stage image: Node builds the SPA, Python serves it and the API from one origin.
-- `db` â€” PostgreSQL 16 with a healthcheck; the app waits for it before starting.
+- `app` — multi-stage image: Node builds the SPA, Python serves it and the API from one origin.
+- `db` — PostgreSQL 16 with a healthcheck; the app waits for it before starting.
 
 The host port defaults to **8002** (`APP_PORT`) because port 8000 is used by
 another project on this machine; change `APP_PORT` to suit your environment.
@@ -337,15 +367,17 @@ than only a demonstration:
 
 ## Configuration
 
-All configuration is environment-driven â€” see [`backend/.env.example`](backend/.env.example).
+All configuration is environment-driven — see [`backend/.env.example`](backend/.env.example).
+Docker Compose interpolates the repository-root `.env`; `backend/.env` is read
+only when the API runs directly from `backend/`.
 
 Key values:
 
 | Variable | Purpose |
 |---|---|
 | `SECRET_KEY` | JWT signing key (must be changed for deployment). |
-| `GEMINI_API_KEY` | Enables Gemini reasoning and embeddings. Empty â†’ labelled deterministic mode. |
-| `LLM_MODEL` / `LLM_FALLBACK_MODEL` | Primary and fallback models (default `gemini-3.5-flash` / `gemini-3.5-flash-lite`). |
+| `GEMINI_API_KEY` | Enables Gemini reasoning and embeddings. Empty → labelled deterministic mode. |
+| `LLM_MODEL` / `LLM_FALLBACK_MODEL` | Primary and fallback models (default `gemini-3-flash-preview` / `gemini-3.5-flash-lite`). |
 | `LLM_TIMEOUT_SECONDS` / `LLM_MAX_RETRIES` | Per-call deadline and bounded retries with backoff. |
 | `LLM_MIN_INTERVAL_SECONDS` / `LLM_RATE_LIMIT_INTERVAL_SECONDS` | Optional call spacing; the latter applies automatically after a 429. |
 | `DATABASE_URL` | `sqlite:///...` or `postgresql+psycopg://...`. |
@@ -391,7 +423,7 @@ non-sensitive runtime values.
 ## Testing
 
 ```bash
-# Backend â€” 85 tests (auth, RBAC, tenancy, lifecycle, RAG, workflow,
+# Backend - 89 tests (auth, RBAC, tenancy, lifecycle, RAG, workflow,
 # approval and notification delivery, verification, evaluation, job titles,
 # model reliability, concurrent execution, metrics and integrity regressions)
 cd backend
@@ -428,13 +460,13 @@ precise separation-of-duties explanation instead of silent missing buttons.
 The Evaluation Lab runs a versioned dataset of workflow and unit cases and
 stores every run. Metrics are computed from actual persisted output:
 
-- **Task completion** â€” workflow reached an acceptable terminal state.
-- **Pass rate** â€” per-case assertions passed / cases run.
-- **Groundedness** â€” supported claims / total claims (null if no reports).
-- **Citation validity** â€” citations resolving to retrieved evidence / all citations.
-- **Approval correctness** â€” allowed decisions matched the risk matrix.
-- **Security pass rate** â€” SSRF, unauthorised approval and injection probes.
-- **Latency / tool reliability** â€” measured per run.
+- **Task completion** — workflow reached an acceptable terminal state.
+- **Pass rate** — per-case assertions passed / cases run.
+- **Groundedness** — supported claims / total claims (null if no reports).
+- **Citation validity** — citations resolving to retrieved evidence / all citations.
+- **Approval correctness** — allowed decisions matched the risk matrix.
+- **Security pass rate** — SSRF, unauthorised approval and injection probes.
+- **Latency / tool reliability** — measured per run.
 
 ---
 

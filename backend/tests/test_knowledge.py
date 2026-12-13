@@ -83,3 +83,47 @@ def test_seeded_documents_are_protected_from_responder_deletion(client, tokens):
     seeded = next(d for d in documents if d["is_seed"])
     response = client.delete(f"/api/knowledge/documents/{seeded['id']}", headers=tokens["responder"])
     assert response.status_code == 403
+
+
+def test_mixed_embedding_dimensions_are_repaired_per_document(client):
+    """A partially failed reindex is repaired without a full corpus rebuild."""
+    from app.db import SessionLocal
+    from app.knowledge.embeddings import HASH_DIM
+    from app.knowledge.service import ensure_embedding_compatibility
+    from app.models import KnowledgeChunk, KnowledgeDocument
+
+    with SessionLocal() as db:
+        doc = KnowledgeDocument(
+            id="doc-mixed-dimension",
+            title="Mixed dimension repair fixture",
+            filename="mixed-dimension-fixture.md",
+            category="runbook",
+            status="indexed",
+            is_fictional=True,
+            is_seed=False,
+            chunk_count=1,
+        )
+        db.add(doc)
+        db.add(
+            KnowledgeChunk(
+                id="doc-mixed-dimension-000",
+                document_id=doc.id,
+                chunk_index=0,
+                text="Queue saturation runbook: check pool wait time and connection limits.",
+                tokens=20,
+                embedding=[0.1, 0.2, 0.3, 0.4],
+            )
+        )
+        db.commit()
+
+        result = ensure_embedding_compatibility(db)
+
+        assert result["reason"] == "mixed embedding dimensions"
+        assert result["reindexed"] == 1
+        repaired = db.get(KnowledgeChunk, "doc-mixed-dimension-000")
+        assert repaired is not None
+        assert len(repaired.embedding) == HASH_DIM
+
+        db.delete(repaired)
+        db.delete(db.get(KnowledgeDocument, doc.id))
+        db.commit()

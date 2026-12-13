@@ -624,12 +624,12 @@ function SidebarContent({
           <p className="mt-1 text-[10.5px] leading-relaxed text-slate-400">
             {health?.llm_configured
               ? "Gemini reasoning enabled. All write actions still require human approval."
-              : "No Gemini key configured — outputs are labelled deterministic fallback."}
+              : "Rules engine active — every output is labelled deterministic."}
           </p>
         </div>
         <div className="mt-2 flex items-center justify-between gap-2 px-1">
           <span className="flex items-center gap-1.5 text-[10.5px] text-slate-400">
-            <BadgeCheck className="h-3.5 w-3.5 text-steel" /> v6.1.1 · audit on
+            <BadgeCheck className="h-3.5 w-3.5 text-steel" /> v6.1.2 · audit on
           </span>
           <span className="flex items-center gap-1 text-[10.5px] text-slate-400">
             <ListChecks className="h-3.5 w-3.5 text-steel" /> tenant scoped

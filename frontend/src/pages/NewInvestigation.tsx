@@ -218,8 +218,8 @@ export function NewInvestigationPage() {
           <div className="flex items-start gap-2 px-1 text-[11px] leading-relaxed text-slate-500">
             <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             <p>
-              Demonstration data is fictional and labelled. When no Gemini key is configured, investigations run in a
-              clearly labelled deterministic mode rather than pretending to call a model.
+              Demonstration data is fictional and labelled. Investigations use Gemini when a key is configured;
+              otherwise they run in a clearly labelled deterministic mode rather than pretending to call a model.
             </p>
           </div>
         </div>

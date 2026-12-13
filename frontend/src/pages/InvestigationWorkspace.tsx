@@ -420,8 +420,7 @@ export function InvestigationWorkspacePage() {
           <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           <p>
             Deterministic mode: this investigation was produced by ResolveIQ's built-in rules engine instead of a live
-            language model, so every result is reproducible and labelled as such. Set <code>GEMINI_API_KEY</code> on the
-            server to enable model-assisted reasoning.
+            language model, so every result is reproducible and labelled as such.
           </p>
         </div>
       ) : null}

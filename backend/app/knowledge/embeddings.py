@@ -88,18 +88,26 @@ class EmbeddingService:
         if not self._degraded:
             try:
                 return self.llm.embed(texts, task_type="RETRIEVAL_DOCUMENT")
-            except LLMError as exc:
-                logger.warning("embedding API failed, degrading to hashing embedder: %s", exc)
-                self._degraded = True
+            except LLMError:
+                # Never mix hashing and Gemini vectors in one index: Chroma fixes
+                # a collection's dimension, and a silently degraded batch would
+                # make later retrieval fail. Let indexing fail so the previous
+                # chunks roll back and the next startup can repair them.
+                logger.exception("embedding API failed while indexing")
+                raise
         return [hashing_embed(t) for t in texts]
 
-    def embed_query(self, text: str) -> list[float]:
+    def embed_query(self, text: str, *, strict: bool = False) -> list[float]:
         if not self._degraded:
             try:
                 return self.llm.embed([text], task_type="RETRIEVAL_QUERY")[0]
             except LLMError as exc:
-                logger.warning("query embedding failed, degrading to hashing embedder: %s", exc)
-                self._degraded = True
+                if strict:
+                    raise
+                # Transient provider failure: degrade this query only. Marking
+                # the service permanently degraded would make every later query
+                # use the wrong dimension until the process restarted.
+                logger.warning("query embedding failed, using hashing for this query: %s", exc)
         return hashing_embed(text)
 
 

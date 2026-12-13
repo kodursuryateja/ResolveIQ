@@ -279,13 +279,17 @@ def reindex_document(db: Session, document_id: str) -> KnowledgeDocument | None:
 
 
 def ensure_embedding_compatibility(db: Session) -> dict:
-    """Rebuild the vector index when the embedding backend changed.
+    """Keep one embedding dimension across the stored chunks and Chroma.
 
     The stack may first run without a Gemini key (512-dimension hashing
     embeddings) and later gain one (3072-dimension Gemini embeddings).  Chroma
     fixes a collection's dimension, so retrieval would fail after the switch.
     Chunk text is authoritative in PostgreSQL/SQLite, therefore the index is
     rebuilt without touching business records or the database volume.
+
+    A provider rate limit can also interrupt a rebuild halfway through.  In
+    that case only the documents with mismatched vectors are reindexed, so a
+    transient failure never forces the whole corpus through the provider again.
     """
     total = int(db.scalar(select(func.count(KnowledgeChunk.id))) or 0)
     if total == 0:
@@ -294,20 +298,56 @@ def ensure_embedding_compatibility(db: Session) -> dict:
     if sample is None or not sample.embedding:
         return {"reindexed": 0, "reason": "no stored embedding"}
     service = embedding_service()
-    probe = service.embed_query("embedding dimension probe")
-    if len(sample.embedding) == len(probe):
-        return {"reindexed": 0, "reason": "dimensions match", "dimension": len(probe)}
+    try:
+        # Strict: a transient provider failure must not be mistaken for a
+        # deliberate switch to the hashing backend, which would trigger a
+        # destructive reindex of every document.
+        probe = service.embed_query("embedding dimension probe", strict=True)
+    except Exception as exc:  # provider unavailable or rate limited
+        logger.warning("embedding compatibility probe failed; leaving index untouched: %s", exc)
+        return {"reindexed": 0, "reason": "probe failed"}
+    probe_dim = len(probe)
 
-    logger.warning(
-        "embedding dimension changed (%s -> %s); rebuilding knowledge index",
-        len(sample.embedding), len(probe),
+    mismatched: set[str] = set()
+    rows = db.execute(
+        select(KnowledgeChunk.id, KnowledgeChunk.document_id, KnowledgeChunk.embedding)
+        .execution_options(yield_per=200)
     )
-    get_vector_store().recreate()
+    for _chunk_id, document_id, embedding in rows:
+        if not embedding or len(embedding) != probe_dim:
+            mismatched.add(document_id)
+
+    if not mismatched:
+        return {"reindexed": 0, "reason": "dimensions match", "dimension": probe_dim}
+
+    backend_changed = len(sample.embedding) != probe_dim
+    if backend_changed:
+        logger.warning(
+            "embedding dimension changed (%s -> %s); rebuilding knowledge index",
+            len(sample.embedding), probe_dim,
+        )
+        get_vector_store().recreate()
+        target_ids = [doc.id for doc in db.scalars(select(KnowledgeDocument)).all()]
+        reason = "embedding backend changed"
+    else:
+        logger.warning(
+            "repairing %s document(s) with mixed embedding dimensions",
+            len(mismatched),
+        )
+        target_ids = list(mismatched)
+        reason = "mixed embedding dimensions"
+
     reindexed = 0
-    for doc in db.scalars(select(KnowledgeDocument)).all():
-        if reindex_document(db, doc.id) is not None:
+    for document_id in target_ids:
+        doc = reindex_document(db, document_id)
+        if doc is not None and doc.status == "indexed":
             reindexed += 1
-    return {"reindexed": reindexed, "dimension": len(probe)}
+    return {
+        "reindexed": reindexed,
+        "documents": len(target_ids),
+        "dimension": probe_dim,
+        "reason": reason,
+    }
 
 
 # --------------------------------------------------------------------------- #

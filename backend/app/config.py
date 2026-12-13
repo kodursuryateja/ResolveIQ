@@ -52,12 +52,15 @@ class Settings(BaseSettings):
 
     # ---- LLM (Google Gemini) ----
     gemini_api_key: str = ""
-    llm_model: str = "gemini-3.5-flash"
+    # gemini-3.5-flash spends a long time on internal reasoning and can exceed
+    # the request deadline before emitting any text; the 3 Flash preview answers
+    # structured workflow prompts in seconds, with the lite model as fallback.
+    llm_model: str = "gemini-3-flash-preview"
     llm_fallback_model: str = "gemini-3.5-flash-lite"
     llm_embedding_model: str = "gemini-embedding-001"
     llm_temperature: float = 0.2
     llm_max_output_tokens: int = 4096
-    llm_timeout_seconds: float = 45.0
+    llm_timeout_seconds: float = 60.0
     llm_max_retries: int = 2
     # Free-tier projects allow ~15 generate requests per minute.  The client
     # spaces calls only when configured to, or after the provider returns 429.

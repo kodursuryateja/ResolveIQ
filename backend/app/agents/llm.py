@@ -357,7 +357,13 @@ class LLMClient:
                     last_exc = exc
                     if not _is_retryable(exc) or attempt == settings.llm_max_retries + 1:
                         raise LLMUnavailable(_user_facing(exc)) from exc
-                    time.sleep(min(2 ** attempt * 0.4, 4.0))
+                    # Embedding quotas often report the exact number of seconds
+                    # to wait; honouring it avoids burning every retry instantly.
+                    delay = min(2 ** attempt * 0.8, 4.0)
+                    suggested = _suggested_delay(exc)
+                    if suggested is not None:
+                        delay = min(suggested + 1.0, settings.llm_retry_max_sleep_seconds)
+                    time.sleep(delay)
             if last_exc and len(out) < i + len(window):
                 raise LLMUnavailable(_user_facing(last_exc))
         return out
