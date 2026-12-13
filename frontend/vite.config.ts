@@ -15,6 +15,13 @@ export default defineConfig({
   build: {
     outDir: "dist",
     sourcemap: false,
+    // Rolldown's timing report is useful while optimising, but it is noise in
+    // CI logs and makes PowerShell treat a clean build as a failed command.
+    rolldownOptions: {
+      checks: {
+        bundlerTimings: false,
+      },
+    },
   },
   test: {
     environment: "jsdom",

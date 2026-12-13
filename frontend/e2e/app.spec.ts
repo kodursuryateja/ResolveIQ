@@ -24,6 +24,22 @@ async function signIn(page: Page, email = "admin@resolveiq.demo", password = PAS
   await expect(page.getByRole("link", { name: "Dashboard", exact: true })).toBeVisible();
 }
 
+test("choosing a demo account fills the form and confirms the hand-off", async ({ page }) => {
+  await page.goto("/login", { waitUntil: "domcontentloaded" });
+  await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
+
+  const chooser = page.getByRole("button", { name: /Explore demonstration accounts/i });
+  await chooser.click();
+  await expect(chooser).toHaveAttribute("aria-expanded", "true");
+
+  await page.getByRole("button", { name: /Ava Mensah/i }).click();
+
+  await expect(page.getByLabel("Work email")).toHaveValue("admin@resolveiq.demo");
+  await expect(page.getByRole("textbox", { name: "Password", exact: true })).toHaveValue(PASSWORD);
+  await expect(chooser).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByRole("status")).toContainText(/Ava Mensah.*credentials are filled in/i);
+});
+
 test("every role lands on its own dashboard with its own navigation", async ({ page }) => {
   const roles: Array<[string, RegExp, string[]]> = [
     ["admin@resolveiq.demo", /Northwind Retail control room/i, ["Users & roles", "Plan & usage", "Audit trail"]],
