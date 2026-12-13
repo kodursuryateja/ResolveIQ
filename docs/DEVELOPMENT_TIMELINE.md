@@ -172,7 +172,8 @@ table.
 
 ## Release 6.1.0 - hardening, glass sign-in and closure (2026-12-13)
 
-**Commit:** the 6.1.0 release commits on `main` (see `git log`).
+**Commit:** `169c908`, `a1918bf`, `04e93df` and `eeca527` on `main`; CI run
+`49076580747` passed.
 
 This release collects the post-6.0.0 authentication work and closes the two
 engineering gaps that were carried forward: development-toolchain advisories and

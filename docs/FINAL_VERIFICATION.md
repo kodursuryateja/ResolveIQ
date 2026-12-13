@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-13
 **Release:** 6.1.0
-**Code commit:** the 6.1.0 release commits on `main` (see `git log`)
+**Code commit:** `eeca527` (verified by CI run `49076580747`)
 **Branch:** `main` (pushed; local and remote hashes matched)
 **Runtime:** <http://127.0.0.1:8002>
 
@@ -304,6 +304,16 @@ which also completed with conclusion **success**:
 | Backend tests | success |
 | Frontend checks (tsc, Vitest, production build) | success |
 | End-to-end (deterministic, no paid model calls) | success |
+
+The 6.1.0 release (commit `eeca527`) was tested by run **49076580747**
+(<https://github.com/kodursuryateja/ResolveIQ/actions/runs/49076580747>),
+conclusion **success**:
+
+| Job | Result |
+|---|---|
+| Backend tests (79, incl. production guards) | success |
+| Frontend checks (tsc, 18 Vitest tests, Vite 8 production build) | success |
+| End-to-end (6 deterministic journeys, incl. the demo hand-off) | success |
 
 ## 10. Requirement classification
 
