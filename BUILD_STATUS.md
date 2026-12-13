@@ -160,14 +160,14 @@ existing tables. Revision `0003` widens `resolution_status` to 64 characters.
 
 | Check | Result |
 |---|---|
-| Reproducible build | `docker buildx build --progress=plain --load -t resolveiq:local .` exit 0 (6.1.0 rebuild on the release tree) |
-| Image | 945 MB, non-root uid 10001, Python 3.13 slim + built SPA, `sha256:f7eadb691e88` |
-| Container | `defaultproject-app-1`, healthy, `0.0.0.0:8002->8000/tcp`, recreated from the 6.1.0 image with volumes preserved |
-| Health | `{"status":"ok","version":"6.1.0","database":"ok","llm_configured":false,"knowledge_backend":"chroma",...}` |
-| Readiness | database ok, knowledge index ok, deterministic fallback labelled, 7 tools |
-| SPA | `GET /` and `GET /login` return 200; `assets/login-background.svg` returns 200 |
+| Reproducible build | `docker compose build` exit 0 (6.1.2 rebuild on the release tree) |
+| Image | 945 MB, non-root uid 10001, Python 3.13 slim + built SPA, `sha256:612a7cdc8951` |
+| Container | `defaultproject-app-1`, healthy, `0.0.0.0:8002->8000/tcp`, recreated from the 6.1.2 image with volumes preserved |
+| Health | `{"status":"ok","version":"6.1.2","database":"ok","llm_configured":true,"knowledge_backend":"chroma",...}` |
+| Readiness | database ok, knowledge index ok (`dimension 3072`, 106 chunks), live model configured, 7 tools |
+| SPA | `GET /` and `GET /login` return 200; the served bundle shows “Live model mode” and `v6.1.2` |
 | Login | `admin@resolveiq.demo` succeeds inside the built image |
-| Data after redeploy | 10 users / 12 investigations / 160 audit rows preserved |
+| Data after redeploy | 15 investigations (incl. live `INC-2026-0015`), 197 audit rows, pending approvals preserved |
 
 ### Backup and restore drill
 
@@ -246,9 +246,13 @@ explanatory READMEs instead of fabricated images.
   each case consumes live quota and the free tier allows 20 primary-model
   requests per day. The deterministic/unit case layer runs completely (6/6), and
   one full live investigation was verified end to end.
-- **No live Gemini key is configured in this environment**, so investigations
-  run the labelled deterministic fallback (`llm_configured: false`). The live
-  6.0.0 evidence above records the earlier run that did use a key.
+- **Live Gemini quota** is the free tier (20 primary-model requests per day), so
+  the full live evaluation suite cannot be run to exhaustion in one day. The
+  deterministic/unit case layer runs completely (6/6), and one full live
+  investigation (`INC-2026-0015`) was verified end to end with 13 Gemini calls.
+  Open-weight fallbacks (`gemini-3.5-flash-lite`) keep the flow running during a
+  quota spike, and the rules engine remains available when the provider is
+  unreachable.
 - **Public deployment** is blocked by authorisation and credentials, not by the
   application.
 - **Phase 1 screenshots** do not exist in Git history; none were fabricated.
