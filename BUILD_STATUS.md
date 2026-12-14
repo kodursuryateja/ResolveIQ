@@ -252,7 +252,7 @@ explanatory READMEs instead of fabricated images.
 | Alembic migrations | Complete | `0001` -> `0002` -> `0003` -> `0004` -> `0005` |
 | Backup/restore | Complete | Shell + PowerShell; drill executed |
 | Docker image | Complete | Reproducible BuildKit build |
-| CI workflow | Verified | Run `49076580747` on `eeca527`: backend, frontend and deterministic E2E all succeeded |
+| CI workflow | Verified | Run `49290071512` on `62bfdff`: backend, frontend and deterministic E2E all succeeded |
 | Public deployment | Not authorised | No hosting credentials; local stack is the deliverable |
 
 ## Notable fixes in this phase
