@@ -23,6 +23,23 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+/**
+ * A fresh sign-in must surface that account's own unread notifications again,
+ * even if the previous session in this tab dismissed its pop-up. The marks are
+ * per browser session, never shared between users.
+ */
+function resetNotificationPopups() {
+  try {
+    const prefix = "resolveiq.notifications.dismissed.";
+    for (let index = sessionStorage.length - 1; index >= 0; index -= 1) {
+      const key = sessionStorage.key(index);
+      if (key?.startsWith(prefix)) sessionStorage.removeItem(key);
+    }
+  } catch {
+    /* sessionStorage may be unavailable; the inbox remains authoritative */
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<AuthSession | null>(() => cachedSession<AuthSession>());
   const [loading, setLoading] = useState<boolean>(Boolean(getToken()));
@@ -55,6 +72,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       method: "POST",
       body: { email, password },
     });
+    resetNotificationPopups();
     setToken(next.access_token);
     cacheSession(next);
     setSession(next);
@@ -66,6 +84,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       method: "POST",
       body: payload,
     });
+    resetNotificationPopups();
     setToken(next.access_token);
     cacheSession(next);
     setSession(next);

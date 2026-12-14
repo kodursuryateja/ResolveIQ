@@ -1,4 +1,4 @@
-# API reference
+﻿# API reference
 
 ResolveIQ exposes a JSON API under `/api`. The running container also serves the
 compiled SPA on the same origin and interactive OpenAPI at `/api/docs`
@@ -7,7 +7,7 @@ compiled SPA on the same origin and interactive OpenAPI at `/api/docs`
 - Base URL (host): `http://127.0.0.1:8002/api`
 - Content type: `application/json` (report downloads may return Markdown)
 - Auth: `Authorization: Bearer <access_token>`
-- Version: `6.1.3`
+- Version: `6.1.4`
 
 All data is scoped to the authenticated user's organisation. Cross-tenant reads
 return `404`, not `403`, so resource existence is not leaked.
@@ -189,7 +189,7 @@ latency.
 |---|---|---|
 | GET | `/audit` | Paginated audit log (filters, CSV export via UI) |
 | GET | `/audit/actions` | Distinct action names |
-| GET | `/notifications` | Caller-scoped persisted inbox (decision metadata included) |
+| GET | `/notifications` | Caller-scoped persisted inbox (decision metadata included); `unread_only=true` powers the sign-in pop-up |
 | GET | `/notifications/unread-count` | Badge count |
 | GET | `/notifications/stream` | Caller-scoped SSE: `notification` and `unread` events |
 | POST | `/notifications/{id}/read` | Mark read |

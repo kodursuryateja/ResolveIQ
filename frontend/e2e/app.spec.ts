@@ -1,8 +1,13 @@
-import { expect, test, type Page } from "@playwright/test";
+﻿import { expect, test, type Page } from "@playwright/test";
 
 const PASSWORD = "ResolveIQ!2026";
 
-async function signIn(page: Page, email = "admin@resolveiq.demo", password = PASSWORD) {
+async function signIn(
+  page: Page,
+  email = "admin@resolveiq.demo",
+  password = PASSWORD,
+  { dismissNotifications = true }: { dismissNotifications?: boolean } = {},
+) {
   // Switching roles clears storage but leaves the previous SPA instance alive;
   // its in-memory session can redirect /login while the next navigation is in
   // flight. Retry until the fresh sign-in form is actually rendered.
@@ -19,9 +24,44 @@ async function signIn(page: Page, email = "admin@resolveiq.demo", password = PAS
   }
   await emailField.fill(email);
   await page.getByRole("textbox", { name: /^Password/ }).fill(password);
+  await markNotificationsCheck(page);
   await page.getByRole("button", { name: /Sign in/i }).click();
   await expect(page).toHaveURL(/\/$/, { timeout: 20_000 });
   await expect(page.getByRole("link", { name: "Dashboard", exact: true })).toBeVisible();
+  if (dismissNotifications) await dismissNotificationPopup(page);
+}
+
+async function markNotificationsCheck(page: Page) {
+  // Register before sign-in: the pop-up's unread check can take a moment while
+  // an investigation is running, and this signal makes the wait deterministic.
+  await page.evaluate(() => {
+    const target = window as typeof window & { __resolveiqNotificationsReady?: boolean };
+    target.__resolveiqNotificationsReady = false;
+    window.addEventListener(
+      "resolveiq:notifications-ready",
+      () => {
+        target.__resolveiqNotificationsReady = true;
+      },
+      { once: true },
+    );
+  });
+}
+
+async function dismissNotificationPopup(page: Page) {
+  // Unread notifications pop out once per sign-in. Wait for the check to finish,
+  // then close the dialog so later clicks are never intercepted by the overlay.
+  const dialog = page.getByRole("dialog", { name: /notifications?/i });
+  await page
+    .waitForFunction(
+      () => (window as typeof window & { __resolveiqNotificationsReady?: boolean }).__resolveiqNotificationsReady === true,
+      undefined,
+      { timeout: 15_000 },
+    )
+    .catch(() => undefined);
+  await dialog.waitFor({ state: "visible", timeout: 4_000 }).catch(() => undefined);
+  if (!(await dialog.isVisible().catch(() => false))) return;
+  await dialog.getByRole("button", { name: "Got it" }).click();
+  await expect(dialog).toBeHidden();
 }
 
 test("choosing a demo account fills the form and confirms the hand-off", async ({ page }) => {
@@ -208,4 +248,68 @@ test("a real investigation pauses for approval and never claims a verified fix",
   await expect(page.getByRole("button", { name: "Conversation" })).toBeVisible();
   await page.getByRole("button", { name: "Conversation" }).click();
   await expect(page.getByText("Tenant-scoped, in-app only.")).toBeVisible();
+});
+
+test("a user's own unread notifications pop out at sign-in and stay dismissed", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(240_000);
+
+  // Raise a request that genuinely reaches the human approval gate, so the
+  // approver has a durable unread notification in their own inbox.
+  const login = await request.post("/api/auth/login", {
+    data: { email: "customer@resolveiq.demo", password: PASSWORD },
+  });
+  expect(login.ok()).toBeTruthy();
+  const customerToken = (await login.json()).access_token as string;
+  const created = await request.post("/api/investigations", {
+    headers: { Authorization: `Bearer ${customerToken}` },
+    data: {
+      request:
+        "Customers are experiencing payment failures and orders are being cancelled. " +
+        "Investigate the cause and recommend a remediation.",
+      business_context: "Failures started around 09:00 UTC after a deployment.",
+      affected_services: ["payment-service"],
+    },
+  });
+  expect(created.status()).toBe(201);
+  const investigationId = (await created.json()).id as string;
+
+  const deadline = Date.now() + 120_000;
+  let incidentKey = "";
+  while (Date.now() < deadline) {
+    const status = await request.get(`/api/investigations/${investigationId}`, {
+      headers: { Authorization: `Bearer ${customerToken}` },
+    });
+    const body = await status.json();
+    if (body.status === "awaiting_approval") {
+      incidentKey = body.incident_key as string;
+      break;
+    }
+    if (body.status === "failed") throw new Error(body.error ?? "workflow failed");
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  expect(incidentKey).toBeTruthy();
+
+  // Sign in as the approver who must decide it; their own unread rows pop out.
+  await signIn(page, "approver@resolveiq.demo", PASSWORD, { dismissNotifications: false });
+  const dialog = page.getByRole("dialog", { name: /notifications?/i });
+  await expect(dialog).toBeVisible({ timeout: 20_000 });
+  await expect(dialog.getByRole("heading", { name: /notifications? needs? your attention/i })).toBeVisible();
+  await expect(dialog.getByText(/Approval required/i).first()).toBeVisible();
+  await expect(dialog.getByText(incidentKey, { exact: true }).first()).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Mark all read" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Open inbox" })).toBeVisible();
+
+  // Dismissing is remembered for this browser session: a reload must not nag.
+  await dialog.getByRole("button", { name: "Got it" }).click();
+  await expect(dialog).toBeHidden();
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(page.getByRole("link", { name: "Dashboard", exact: true })).toBeVisible();
+  await page.waitForTimeout(1_500);
+  await expect(page.getByRole("dialog", { name: /notifications?/i })).toHaveCount(0);
+
+  // The bell keeps the unread count visible after the pop-up is dismissed.
+  await expect(page.getByRole("button", { name: /Notifications, \d+ unread/ })).toBeVisible();
 });

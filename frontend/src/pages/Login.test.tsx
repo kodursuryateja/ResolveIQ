@@ -26,7 +26,7 @@ function mockDemoAccounts(accounts: DemoAccount[] = []) {
         });
       }
       if (url.includes("/health")) {
-        return new Response(JSON.stringify({ status: "ok", version: "6.1.3" }), {
+        return new Response(JSON.stringify({ status: "ok", version: "6.1.4" }), {
           status: 200,
           headers: { "Content-Type": "application/json" },
         });

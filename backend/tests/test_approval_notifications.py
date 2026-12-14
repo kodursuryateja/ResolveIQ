@@ -269,3 +269,36 @@ def test_change_request_notifies_requester_and_responder(client, tokens):
 
     responder_note = _notification_for(client, tokens["responder"], approval["id"])
     assert responder_note["decision"] == "changes_requested"
+
+
+def test_unread_notifications_are_scoped_to_the_signed_in_user(client, tokens):
+    """The sign-in pop-up requests unread rows only; the API must scope them."""
+    investigation_id = _create_and_wait(client, tokens["customer"])
+    approval = _pending_approval(client, tokens["customer"], investigation_id)
+
+    unread = client.get("/api/notifications?unread_only=true&limit=200", headers=tokens["approver"])
+    assert unread.status_code == 200, unread.text
+    rows = unread.json()
+    target = [row for row in rows if row["approval_id"] == approval["id"]]
+    assert target, "the approver's approval notification must be unread at sign-in"
+    assert all(row["read_at"] is None for row in rows)
+
+    before = client.get("/api/notifications/unread-count", headers=tokens["approver"]).json()["unread"]
+    assert before >= 1
+
+    marked = client.post(f"/api/notifications/{target[0]['id']}/read", headers=tokens["approver"])
+    assert marked.status_code == 200, marked.text
+    after = client.get("/api/notifications/unread-count", headers=tokens["approver"]).json()["unread"]
+    assert after == before - 1
+
+    remaining = client.get(
+        "/api/notifications?unread_only=true&limit=200", headers=tokens["approver"]
+    ).json()
+    assert all(row["id"] != target[0]["id"] for row in remaining)
+
+    # A different organisation's sign-in pop-up must never surface that row.
+    foreign = client.get(
+        "/api/notifications?unread_only=true&limit=200", headers=tokens["contoso_customer"]
+    )
+    assert foreign.status_code == 200
+    assert all(row["id"] != target[0]["id"] for row in foreign.json())

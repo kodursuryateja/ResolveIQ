@@ -6,6 +6,33 @@ semantic versioning for application releases.
 
 ---
 
+## [6.1.4] — 2026-12-14 — Personal notifications pop out at sign-in
+
+### Added
+
+- Signing in now opens a **notification pop-up** with that account's own unread
+  notifications: the count, request id, type badge and a direct link to the
+  record. Rows are scoped by `user_id` on the server, so the pop-up can never
+  show another person's or organisation's inbox.
+- **Live arrivals** appear as a dismissible toast while the session is open, and
+  the header bell is highlighted in amber with the unread count until the inbox
+  is read.
+- The pop-up can **mark everything read** or open the full in-app inbox in one
+  click.
+
+### Changed
+
+- Dismissing the pop-up is remembered for the browser session; a fresh sign-in
+  always surfaces unread items again, while a reload does not nag.
+
+### Documentation
+
+- README, API reference and build status describe the sign-in pop-up and the
+  unread-only list, and the regression suite covers unread scoping and
+  cross-organisation isolation.
+
+---
+
 ## [6.1.3] — 2026-12-14 — Faster investigations, explicit approval gate and AI assistant
 
 ### Added

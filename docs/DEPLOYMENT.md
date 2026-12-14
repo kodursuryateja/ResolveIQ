@@ -1,4 +1,4 @@
-# Deployment guide
+﻿# Deployment guide
 
 ResolveIQ ships as a single application image plus PostgreSQL. The image builds
 the React SPA and serves it from FastAPI, so the browser talks to one origin.
@@ -79,7 +79,7 @@ curl http://127.0.0.1:8002/api/ready
 Expected health shape:
 
 ```json
-{"status":"ok","version":"6.1.3","database":"ok","llm_configured":true,
+{"status":"ok","version":"6.1.4","database":"ok","llm_configured":true,
  "knowledge_backend":"chroma","active_workflows":0,"max_concurrent_workflows":4}
 ```
 

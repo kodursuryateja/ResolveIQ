@@ -36,6 +36,7 @@ import type { Notification } from "../../lib/types";
 import { Badge, Button } from "../ui/primitives";
 import { roleLabel } from "../domain";
 import { AssistantDock } from "../AssistantDock";
+import { NotificationPopup } from "../NotificationPopup";
 
 interface NavItem {
   to: string;
@@ -280,6 +281,15 @@ export function AppShell() {
     };
   }, [has, location.pathname]);
 
+  useEffect(() => {
+    const onUnread = (event: Event) => {
+      const detail = (event as CustomEvent<{ unread?: number }>).detail;
+      if (typeof detail?.unread === "number") setUnread(detail.unread);
+    };
+    window.addEventListener("resolveiq:unread", onUnread);
+    return () => window.removeEventListener("resolveiq:unread", onUnread);
+  }, []);
+
   const title =
     allItems.find((i) => (i.end ? location.pathname === i.to : location.pathname.startsWith(i.to)))?.label ?? "ResolveIQ";
 
@@ -347,7 +357,12 @@ export function AppShell() {
                   <button
                     type="button"
                     onClick={() => setNotifOpen((open) => !open)}
-                    className="relative rounded-lg border border-border bg-white p-2 text-slate-500 transition-colors hover:bg-ice hover:text-storm"
+                    className={cn(
+                      "relative rounded-lg border p-2 transition-colors hover:bg-ice",
+                      unread > 0
+                        ? "border-amber-300 bg-amber-50 text-amber-700 shadow-[0_0_0_3px_rgba(251,191,36,0.16)]"
+                        : "border-border bg-white text-slate-500 hover:text-storm",
+                    )}
                     aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}
                     aria-haspopup="menu"
                     aria-expanded={notifOpen}
@@ -537,6 +552,7 @@ export function AppShell() {
           <Outlet />
         </main>
         <AssistantDock />
+        <NotificationPopup />
       </div>
     </div>
   );
@@ -631,7 +647,7 @@ function SidebarContent({
         </div>
         <div className="mt-2 flex items-center justify-between gap-2 px-1">
           <span className="flex items-center gap-1.5 text-[10.5px] text-slate-400">
-            <BadgeCheck className="h-3.5 w-3.5 text-steel" /> v6.1.3 · audit on
+            <BadgeCheck className="h-3.5 w-3.5 text-steel" /> v6.1.4 · audit on
           </span>
           <span className="flex items-center gap-1 text-[10.5px] text-slate-400">
             <ListChecks className="h-3.5 w-3.5 text-steel" /> tenant scoped

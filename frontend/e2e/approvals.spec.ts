@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+﻿import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
 const PASSWORD = "ResolveIQ!2026";
 
@@ -18,9 +18,38 @@ async function signIn(page: Page, email = "customer@resolveiq.demo") {
   }
   await emailField.fill(email);
   await page.getByRole("textbox", { name: /^Password/ }).fill(PASSWORD);
+  await page.evaluate(() => {
+    const target = window as typeof window & { __resolveiqNotificationsReady?: boolean };
+    target.__resolveiqNotificationsReady = false;
+    window.addEventListener(
+      "resolveiq:notifications-ready",
+      () => {
+        target.__resolveiqNotificationsReady = true;
+      },
+      { once: true },
+    );
+  });
   await page.getByRole("button", { name: /Sign in/i }).click();
   await expect(page).toHaveURL(/\/$/, { timeout: 20_000 });
   await expect(page.getByRole("link", { name: "Dashboard", exact: true })).toBeVisible();
+  await dismissNotificationPopup(page);
+}
+
+async function dismissNotificationPopup(page: Page) {
+  // This account's unread notifications pop out on sign-in; wait for the unread
+  // check, then close the dialog so it never intercepts the bell or approvals.
+  const dialog = page.getByRole("dialog", { name: /notifications?/i });
+  await page
+    .waitForFunction(
+      () => (window as typeof window & { __resolveiqNotificationsReady?: boolean }).__resolveiqNotificationsReady === true,
+      undefined,
+      { timeout: 15_000 },
+    )
+    .catch(() => undefined);
+  await dialog.waitFor({ state: "visible", timeout: 4_000 }).catch(() => undefined);
+  if (!(await dialog.isVisible().catch(() => false))) return;
+  await dialog.getByRole("button", { name: "Got it" }).click();
+  await expect(dialog).toBeHidden();
 }
 
 async function apiToken(request: APIRequestContext, email: string): Promise<string> {

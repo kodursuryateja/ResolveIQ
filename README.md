@@ -19,6 +19,26 @@ recommendation as an executed or verified fix unless the backend can prove it.
 
 ---
 
+## Release 6.1.4 — personal notifications pop out at sign-in
+
+Each account's inbox now announces itself. The moment a user signs in, their own
+unread notifications open in a focused pop-up; anything that arrives while the
+session is open appears as a dismissible toast, and the header bell stays
+highlighted until the inbox is read.
+
+| Area | Change |
+|---|---|
+| **Sign-in pop-out** | A dialog lists the signed-in user's unread notifications with count, request id, type and a link to the record. Dismissal is remembered for the browser session, so a reload does not nag but the next sign-in does. |
+| **Live attention** | New notifications raised during a session surface as a toast and raise the bell's unread badge immediately. |
+| **Per-user scoping** | The list is fetched with `unread_only` and filtered by the authenticated `user_id`; another user or organisation can never appear in the caller's pop-up. |
+| **One-click actions** | The pop-up can mark everything read or open the full in-app inbox without losing the request id. |
+
+Verified with **98 backend tests**, **22 frontend tests**, **9 Playwright
+journeys**, a production frontend build and a rebuilt container. Existing users,
+investigations, knowledge and volumes are preserved.
+
+---
+
 ## Release 6.1.3 — faster investigations, explicit approval gate and AI assistant
 
 A focused usability and latency patch. Live investigations were taking minutes

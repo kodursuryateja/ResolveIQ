@@ -1,6 +1,6 @@
 # Build status
 
-**Release:** 6.1.3
+**Release:** 6.1.4
 **Date:** 2026-12-14
 **Branch:** `main`
 **Status:** complete for the authorised scope; running and verified locally on
@@ -8,7 +8,24 @@ host port `8002`.
 
 ---
 
-## Current patch — 6.1.3 (2026-12-14)
+## Current patch — 6.1.4 (2026-12-14)
+
+Notifications are now personal and prominent. When a user signs in, their own
+unread notifications open in a focused pop-up with the count, request id, type
+badge and a deep link. Anything that arrives during the session appears as a
+dismissible toast and raises the header bell immediately. The list is fetched
+with `unread_only=true` and scoped server-side by `user_id`, so another user's or
+organisation's inbox can never appear. Dismissal is remembered for the browser
+session: a reload does not nag, while the next sign-in surfaces unread items
+again.
+
+Verified with **98 backend tests**, **22 frontend tests**, **9 Playwright
+journeys**, a production frontend build and a rebuilt container serving
+`/api/health` version `6.1.4` with existing data preserved.
+
+---
+
+## Previous patch — 6.1.3 (2026-12-14)
 
 Latency and usability patch. After the free-tier daily quota for the primary
 model was exhausted, every agent retried it with long delays before reaching
@@ -47,7 +64,7 @@ field and 3D constellation, using the exact five-swatch palette (Deep Storm
 Cloud White `#F8FAFC`). That release added production-safe demo seeding,
 end-to-end coverage of the demo credential hand-off, and a Vite 8 / Vitest 5
 toolchain with **0 `npm audit` findings**. Every existing workflow, demo account
-and test remained intact; the 6.1.0 baseline is preserved by the 6.1.3 patch.
+and test remained intact; the 6.1.0 baseline is preserved by the 6.1.4 patch.
 
 Phase 5 was the final integration and verification phase of the original build.
 It added an authoritative Alembic migration path, repaired a cross-investigation
@@ -67,10 +84,10 @@ provided or authorised.
 
 | Suite | Command | Result |
 |---|---|---|
-| Backend | `python -m pytest tests -q` | **97 passed**, 3 warnings, 18.93 s |
-| Frontend build | `npm run build` | TypeScript + Vite 8 passed, 3.79 s |
-| Frontend unit | `npm run test` | **18 passed** in 4 files, 10.92 s |
-| End-to-end | `npx playwright test` (deterministic server) | **8 passed**, 2.1 m |
+| Backend | `python -m pytest tests -q` | **98 passed**, 3 warnings |
+| Frontend build | `npm run build` | TypeScript + Vite 8 passed |
+| Frontend unit | `npm run test` | **22 passed** in 5 files |
+| End-to-end | `npx playwright test` (deterministic server) | **9 passed** |
 | Dependency audit | `npm audit` | **0 vulnerabilities** (production and development) |
 
 Backend coverage includes auth/RBAC, tenancy isolation, lifecycle, RAG,
@@ -165,14 +182,20 @@ existing tables. Revision `0003` widens `resolution_status` to 64 characters.
 
 | Check | Result |
 |---|---|
-| Reproducible build | `docker compose build` completed on the 6.1.3 release tree |
-| Image | 207 MB compressed image, non-root uid 10001, Python 3.13 slim + built SPA, `sha256:cc464a1deb69` |
-| Container | `defaultproject-app-1`, healthy, `0.0.0.0:8002->8000/tcp`, recreated from the 6.1.3 image with volumes preserved |
-| Health | `{"status":"ok","version":"6.1.3","database":"ok","llm_configured":true,"knowledge_backend":"chroma",...}` |
-| Readiness | database ok, knowledge index ok (`dimension 3072`, 106 chunks), live model configured, 7 tools |
-| SPA | `GET /` and `GET /login` return 200; the served bundle shows “Live model mode” and `v6.1.3` |
+| Reproducible build | `docker compose build` completed on the 6.1.4 release tree |
+| Image | `resolveiq:local`, 206.9 MB, non-root uid 10001, Python 3.13 slim + built SPA, `sha256:5f2838f928db` |
+| Container | `defaultproject-app-1`, healthy, `0.0.0.0:8002->8000/tcp`, recreated from the 6.1.4 image with volumes preserved |
+| Health | `{"status":"ok","version":"6.1.4","database":"ok","llm_configured":true,"knowledge_backend":"sqlite-cosine",...}` |
+| Readiness | `{"ready":true,"checks":{"database":"ok","knowledge_index":"ok","llm":"configured","tools":"7 registered"}}` |
+| SPA | `GET /` and `GET /login` return 200; the served bundle is `index-B635vA2L.js`, shows “Live model mode” and `v6.1.4` |
 | Login | `admin@resolveiq.demo` succeeds inside the built image |
-| Data after redeploy | 12 users, 21 investigations, 10 knowledge documents, 47 notifications and pending approvals preserved |
+| Notification pop-up | Signed in as `approver@resolveiq.demo`; the dialog showed that user's own 2 unread approval notifications with request ids `INC-2026-0024` and `INC-2026-0022`, and the header bell was highlighted amber |
+| Data after redeploy | 13 users, 24 investigations, 10 knowledge documents, 60 notifications preserved |
+
+The sign-in pop-up captured on the live deployment is at
+`docs/screenshots/phase-6/notifications/login-notification-popup.jpeg`: the
+dialog lists the approver's own two unread approval notifications, their request
+ids and the amber-highlighted header bell.
 
 ### Backup and restore drill
 
