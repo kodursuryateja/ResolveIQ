@@ -79,9 +79,25 @@ curl http://127.0.0.1:8002/api/ready
 Expected health shape:
 
 ```json
-{"status":"ok","version":"6.1.2","database":"ok","llm_configured":true,
+{"status":"ok","version":"6.1.3","database":"ok","llm_configured":true,
  "knowledge_backend":"chroma","active_workflows":0,"max_concurrent_workflows":4}
 ```
+
+### Model quota cooldown
+
+When the provider reports an exhausted **daily** quota (or a retry hint longer
+than `LLM_RETRY_MAX_SLEEP_SECONDS`), the client marks that model unavailable for
+a bounded cooldown and immediately uses `LLM_FALLBACK_MODEL`. This keeps an
+investigation from spending a minute per agent on retries that cannot succeed.
+Short per-minute rate limits still use bounded backoff. Cooldowns are
+process-local and clear automatically; restart the API to clear them early.
+
+### In-app assistant
+
+`GET /api/assistant` and `POST /api/assistant/chat` power the **Ask ResolveIQ**
+widget. They reuse the configured Gemini key when present and otherwise answer
+deterministically from the same permission-filtered snapshot. The assistant is
+read-only and cannot approve, execute or mutate records.
 
 ## 4. Database migrations
 

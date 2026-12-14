@@ -7,7 +7,7 @@ compiled SPA on the same origin and interactive OpenAPI at `/api/docs`
 - Base URL (host): `http://127.0.0.1:8002/api`
 - Content type: `application/json` (report downloads may return Markdown)
 - Auth: `Authorization: Bearer <access_token>`
-- Version: `6.1.2`
+- Version: `6.1.3`
 
 All data is scoped to the authenticated user's organisation. Cross-tenant reads
 return `404`, not `403`, so resource existence is not leaked.
@@ -102,7 +102,24 @@ SSE events are replayed from the database by sequence number, so reconnect does
 not lose progress. The browser authenticates the stream with a bearer header
 during the fetch; the token is never placed in the URL.
 
-## 3. Approvals
+## 3. Assistant
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/assistant` | Role-aware greeting, mode disclosure, permission-filtered context and role-specific suggestions/examples |
+| POST | `/assistant/chat` | Ask a question; answers only from records the caller may read |
+
+```json
+{ "message": "Which approvals are waiting for my decision?" }
+```
+
+The reply includes `reply`, `mode` (`live` or `deterministic`), follow-up
+`suggestions` and in-app `links`. The assistant is **read-only**: it cannot
+approve, assign, execute or mutate anything. Without a Gemini key it answers
+from the same permission-filtered snapshot with a deterministic response and
+says so.
+
+## 4. Approvals
 
 | Method | Path | Purpose |
 |---|---|---|
@@ -123,7 +140,7 @@ Rules: permission, risk matrix, same tenant, **different user from the
 requester**, matching parameter hash, not already decided. Reject/request-changes
 never execute the tool. See [HUMAN_APPROVAL.md](HUMAN_APPROVAL.md).
 
-## 4. Knowledge
+## 5. Knowledge
 
 | Method | Path | Purpose |
 |---|---|---|
@@ -136,7 +153,7 @@ never execute the tool. See [HUMAN_APPROVAL.md](HUMAN_APPROVAL.md).
 | GET | `/knowledge/stats` | Counts and backend status |
 | POST | `/knowledge/reseed` | Restore the labelled demo corpus (admin) |
 
-## 5. Evaluation
+## 6. Evaluation
 
 | Method | Path | Purpose |
 |---|---|---|
@@ -152,7 +169,7 @@ task completion, tool success, structured-output validity, root-cause accuracy,
 approval compliance, workflow failure rate, recovery success, pass rate and
 latency.
 
-## 6. Administration
+## 7. Administration
 
 | Method | Path | Purpose |
 |---|---|---|
@@ -166,7 +183,7 @@ latency.
 | GET | `/admin/role-requests` | Pending job-title role requests |
 | POST | `/admin/role-requests/{user_id}/decision` | Approve/reject a requested role |
 
-## 7. Audit, notifications, billing, integrations
+## 8. Audit, notifications, billing, integrations
 
 | Method | Path | Purpose |
 |---|---|---|
@@ -182,7 +199,7 @@ latency.
 | GET | `/integrations/status` | GitHub/live-network configuration |
 | POST | `/integrations/check` | Safe connectivity check |
 
-## 8. System
+## 9. System
 
 | Method | Path | Purpose |
 |---|---|---|
@@ -195,7 +212,7 @@ latency.
 | GET | `/openapi.json` | Machine-readable schema |
 | GET | `/docs`, `/redoc` | Interactive documentation |
 
-## 9. Errors
+## 10. Errors
 
 ```json
 { "detail": "Role 'customer' lacks permission 'approval:decide'" }
@@ -215,7 +232,7 @@ latency.
 Rate limiting is per user/IP (`RATE_LIMIT_PER_MINUTE`, default 240). Investigation
 creation has a separate limit.
 
-## 10. Trying it
+## 11. Trying it
 
 ```bash
 TOKEN=$(curl -s -X POST http://127.0.0.1:8002/api/auth/login \

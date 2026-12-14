@@ -20,6 +20,7 @@ from .config import settings
 from .routers import (
     admin,
     approvals,
+    assistant,
     audit,
     auth,
     billing,
@@ -240,6 +241,7 @@ app.include_router(billing.router, prefix=api)
 app.include_router(evaluations.router, prefix=api)
 app.include_router(audit.router, prefix=api)
 app.include_router(integrations.router, prefix=api)
+app.include_router(assistant.router, prefix=api)
 
 class SPAStaticFiles(StaticFiles):
     """Serve the React build with client-side routing fallback.

@@ -128,6 +128,61 @@ def _user_facing(exc: Exception) -> str:
     return "Gemini request failed: " + text[:220]
 
 
+# Process-wide model cooldowns. A free-tier daily quota reports a retry delay
+# measured in hours; retrying the same model for every agent would add minutes
+# to an investigation for no benefit. When a model is known to be exhausted the
+# client goes straight to the fallback instead.
+_MODEL_DISABLED_UNTIL: dict[str, float] = {}
+_COOLDOWN_MIN_SECONDS = 60.0
+_COOLDOWN_MAX_SECONDS = 6 * 60 * 60
+
+
+def _model_available(model: str) -> bool:
+    until = _MODEL_DISABLED_UNTIL.get(model)
+    if until is None:
+        return True
+    if until <= time.monotonic():
+        _MODEL_DISABLED_UNTIL.pop(model, None)
+        return True
+    return False
+
+
+def _disable_model(model: str, seconds: float, exc: Exception) -> None:
+    cooldown = min(max(seconds, _COOLDOWN_MIN_SECONDS), _COOLDOWN_MAX_SECONDS)
+    until = time.monotonic() + cooldown
+    _MODEL_DISABLED_UNTIL[model] = max(until, _MODEL_DISABLED_UNTIL.get(model, 0.0))
+    logger.warning(
+        "skipping %s for %.0fs after a quota response: %s",
+        model,
+        cooldown,
+        _user_facing(exc),
+    )
+
+
+def reset_model_cooldowns() -> None:
+    """Clear process-wide model cooldowns (used by tests and by operators)."""
+    _MODEL_DISABLED_UNTIL.clear()
+
+
+def _quota_cooldown(exc: Exception) -> float | None:
+    """Return a cooldown when retrying this model cannot succeed soon.
+
+    Daily quotas and multi-minute retry hints are terminal for the current run:
+    every further attempt adds latency before the configured fallback is tried.
+    Per-minute rate limits (small retry hints) still receive normal backoff.
+    """
+    if not _is_rate_limited(exc):
+        return None
+    text = str(exc).lower()
+    daily = "per day" in text or "perday" in text or "daily" in text
+    suggested = _suggested_delay(exc)
+    if daily:
+        return suggested if suggested is not None else _COOLDOWN_MIN_SECONDS
+    if suggested is not None and suggested > settings.llm_retry_max_sleep_seconds:
+        return suggested
+    return None
+
+
 class LLMClient:
     """One instance per investigation so budget accounting is exact."""
 
@@ -223,17 +278,30 @@ class LLMClient:
             http_options=types.HttpOptions(timeout=int(settings.llm_timeout_seconds * 1000)),
         )
 
-        # A retired or saturated primary model must not silently downgrade the
-        # whole investigation to deterministic reasoning: try the configured
-        # fallback model before giving up.  The call budget is shared.
+        # A retired, exhausted or saturated primary model must not silently
+        # downgrade the whole investigation to deterministic reasoning: try the
+        # configured fallback model before giving up.  The call budget is shared.
         models = [self.model]
         fallback = (settings.llm_fallback_model or "").strip()
         if fallback and fallback != self.model:
             models.append(fallback)
+        # Skip models that recently reported a long quota block. Without this,
+        # every agent pays the retry delays again before reaching the fallback.
+        candidates = [name for name in models if _model_available(name)]
+        if not candidates:
+            raise LLMUnavailable(
+                "Gemini quota is exhausted for every configured model. "
+                "Retrying immediately would only delay the workflow."
+            )
+        if len(candidates) != len(models):
+            logger.warning(
+                "using %s; skipping model(s) still under a quota cooldown",
+                ", ".join(candidates),
+            )
 
         last_exc: Exception | None = None
         last_error: str | None = None
-        for model_index, model_name in enumerate(models):
+        for model_index, model_name in enumerate(candidates):
             attempts = settings.llm_max_retries + 1
             for attempt in range(1, attempts + 1):
                 self._pace()
@@ -282,6 +350,12 @@ class LLMClient:
                         model_name, attempt, attempts, exc,
                     )
                     if _is_rate_limited(exc):
+                        cooldown = _quota_cooldown(exc)
+                        if cooldown is not None:
+                            # Terminal for this model: move to the fallback now
+                            # instead of sleeping through the remaining attempts.
+                            _disable_model(model_name, cooldown, exc)
+                            break
                         self._note_rate_limit()
                     if not _is_retryable(exc) or attempt == attempts:
                         break
@@ -290,6 +364,10 @@ class LLMClient:
                     backoff = min(2 ** attempt * 0.75, settings.llm_retry_max_sleep_seconds)
                     suggested = _suggested_delay(exc)
                     if suggested is not None:
+                        if suggested > settings.llm_retry_max_sleep_seconds:
+                            # Waiting minutes inside a request is worse than
+                            # trying the fallback model immediately.
+                            break
                         # Quota responses carry an accurate retry delay; honour
                         # it (capped) instead of retrying too early and burning
                         # the remaining attempts.
@@ -297,8 +375,8 @@ class LLMClient:
                     time.sleep(backoff + random.uniform(0, 0.5))
             else:  # pragma: no cover - loop always breaks or returns
                 continue
-            if model_index + 1 < len(models):
-                logger.warning("retrying structured generation with fallback model %s", models[model_index + 1])
+            if model_index + 1 < len(candidates):
+                logger.warning("retrying structured generation with fallback model %s", candidates[model_index + 1])
                 continue
         raise LLMUnavailable(last_error or _user_facing(last_exc or Exception("unknown model error")))
 

@@ -1,30 +1,35 @@
 # Build status
 
-**Release:** 6.1.2
-**Date:** 2026-12-13
+**Release:** 6.1.3
+**Date:** 2026-12-14
 **Branch:** `main`
 **Status:** complete for the authorised scope; running and verified locally on
 host port `8002`.
 
 ---
 
-## Current patch — 6.1.2 (2026-12-13)
+## Current patch — 6.1.3 (2026-12-14)
 
-Configuration patch: Docker Compose now receives `GEMINI_API_KEY` from the
-repository-root `.env`; a key that exists only in `backend/.env` is not
-interpolated. The running stack therefore reports `llm_configured: true` and
-investigations execute in live mode. The default models are
-`gemini-3-flash-preview` / `gemini-3.5-flash-lite` with a 60-second deadline,
-because `gemini-3.5-flash` could spend its whole output budget on internal
-reasoning before emitting text. Fallback wording no longer claims a key is
-missing, and embedding repair now keeps one vector dimension per index.
+Latency and usability patch. After the free-tier daily quota for the primary
+model was exhausted, every agent retried it with long delays before reaching
+the fallback, so a request took minutes after submission. A process-wide model
+cooldown now skips an exhausted model immediately and uses the fallback; short
+per-minute rate limits still back off normally.
 
-Verified with **89 backend tests**, **18 frontend tests**, **7 Playwright
+The human gate is now explicit: a persistent **Approval gate** card is always
+present in the workspace, paused requests show a prominent amber banner, and
+creating an approval notifies the organisation's administrators and approvers
+with the request id, title and deep link. Clarification requests highlight and
+focus the answer box.
+
+A role-aware **Ask ResolveIQ** assistant answers from permission-filtered
+records, discloses whether a live model or the rules engine replied, and never
+executes or approves anything. Each role has its own “Try an example” prompts
+and one-click prefilled request scenarios.
+
+Verified with **97 backend tests**, **18 frontend tests**, **8 Playwright
 journeys**, a production frontend build and a rebuilt container serving
-`/api/health` version `6.1.2` with existing data preserved. A live investigation
-(`INC-2026-0015`) completed with **13 Gemini calls**, **5 knowledge chunks and
-12 tool evidence items**, paused for human approval and finished
-`resolved_verified`.
+`/api/health` version `6.1.3` with existing data preserved.
 
 The previous patch (6.1.1) remains in effect: the 8-character password minimum,
 inline approval actions with precise decision blocks, contained job-title
@@ -42,7 +47,7 @@ field and 3D constellation, using the exact five-swatch palette (Deep Storm
 Cloud White `#F8FAFC`). That release added production-safe demo seeding,
 end-to-end coverage of the demo credential hand-off, and a Vite 8 / Vitest 5
 toolchain with **0 `npm audit` findings**. Every existing workflow, demo account
-and test remained intact; the 6.1.0 baseline is preserved by the 6.1.2 patch.
+and test remained intact; the 6.1.0 baseline is preserved by the 6.1.3 patch.
 
 Phase 5 was the final integration and verification phase of the original build.
 It added an authoritative Alembic migration path, repaired a cross-investigation
@@ -62,10 +67,10 @@ provided or authorised.
 
 | Suite | Command | Result |
 |---|---|---|
-| Backend | `python -m pytest tests -q` | **79 passed**, 3 warnings, 26.13 s |
-| Frontend build | `npm run build` | TypeScript + Vite 8 passed, 2.62 s |
-| Frontend unit | `npm run test` | **18 passed** in 4 files, 5.16 s |
-| End-to-end | `npx playwright test` (deterministic server) | **6 passed**, 31.5 s |
+| Backend | `python -m pytest tests -q` | **97 passed**, 3 warnings, 18.93 s |
+| Frontend build | `npm run build` | TypeScript + Vite 8 passed, 3.79 s |
+| Frontend unit | `npm run test` | **18 passed** in 4 files, 10.92 s |
+| End-to-end | `npx playwright test` (deterministic server) | **8 passed**, 2.1 m |
 | Dependency audit | `npm audit` | **0 vulnerabilities** (production and development) |
 
 Backend coverage includes auth/RBAC, tenancy isolation, lifecycle, RAG,
@@ -160,14 +165,14 @@ existing tables. Revision `0003` widens `resolution_status` to 64 characters.
 
 | Check | Result |
 |---|---|
-| Reproducible build | `docker compose build` exit 0 (6.1.2 rebuild on the release tree) |
-| Image | 945 MB, non-root uid 10001, Python 3.13 slim + built SPA, `sha256:612a7cdc8951` |
-| Container | `defaultproject-app-1`, healthy, `0.0.0.0:8002->8000/tcp`, recreated from the 6.1.2 image with volumes preserved |
-| Health | `{"status":"ok","version":"6.1.2","database":"ok","llm_configured":true,"knowledge_backend":"chroma",...}` |
+| Reproducible build | `docker compose build` completed on the 6.1.3 release tree |
+| Image | 207 MB compressed image, non-root uid 10001, Python 3.13 slim + built SPA, `sha256:cc464a1deb69` |
+| Container | `defaultproject-app-1`, healthy, `0.0.0.0:8002->8000/tcp`, recreated from the 6.1.3 image with volumes preserved |
+| Health | `{"status":"ok","version":"6.1.3","database":"ok","llm_configured":true,"knowledge_backend":"chroma",...}` |
 | Readiness | database ok, knowledge index ok (`dimension 3072`, 106 chunks), live model configured, 7 tools |
-| SPA | `GET /` and `GET /login` return 200; the served bundle shows “Live model mode” and `v6.1.2` |
+| SPA | `GET /` and `GET /login` return 200; the served bundle shows “Live model mode” and `v6.1.3` |
 | Login | `admin@resolveiq.demo` succeeds inside the built image |
-| Data after redeploy | 15 investigations (incl. live `INC-2026-0015`), 197 audit rows, pending approvals preserved |
+| Data after redeploy | 12 users, 21 investigations, 10 knowledge documents, 47 notifications and pending approvals preserved |
 
 ### Backup and restore drill
 

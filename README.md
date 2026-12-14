@@ -19,6 +19,28 @@ recommendation as an executed or verified fix unless the backend can prove it.
 
 ---
 
+## Release 6.1.3 — faster investigations, explicit approval gate and AI assistant
+
+A focused usability and latency patch. Live investigations were taking minutes
+after the request was raised because every agent retried the primary model even
+after its free-tier daily quota was exhausted. The approval requirement was
+also easy to miss, and there was no in-app assistant.
+
+| Area | Change |
+|---|---|
+| **Fast quota fallback** | A process-wide cooldown skips a model whose daily quota is exhausted and moves straight to the configured fallback. Short per-minute rate limits still retry with bounded backoff; when every model is blocked the run fails fast instead of sleeping for hours. |
+| **Visible approval gate** | A persistent **Approval gate** card sits in the workspace right rail and becomes the full decision card when an approval is raised. Paused requests show a prominent amber banner with a direct action. |
+| **Approver notification** | Creating an approval now notifies the organisation's administrators and approvers in-app, with the incident key, request title and deep link. Separation of duties is unchanged. |
+| **Clarification highlight** | A request sent back for clarification shows a highlighted banner, scrolls the answer box into view and focuses it. |
+| **AI assistant** | **Ask ResolveIQ** is a floating, role-aware assistant on every page. Answers are computed only from records the caller can read; the mode (live model or rules) is always disclosed and the assistant never executes or approves anything. |
+| **Role-specific examples** | Every role gets individual “Try an example” prompts in the assistant and one-click prefilled scenarios on New request. |
+
+Verified with **97 backend tests**, **18 frontend tests**, **8 Playwright
+journeys**, a production frontend build and a rebuilt container. Existing
+users, investigations, knowledge and volumes are preserved.
+
+---
+
 ## Release 6.1.2 — live Gemini activation and fallback accuracy
 
 A deployment and configuration patch. The Gemini key was present in
@@ -434,7 +456,7 @@ cd frontend
 npm test
 npm run build
 
-# End-to-end - 7 Playwright journeys against the real API
+# End-to-end - 8 Playwright journeys against the real API
 # Option A: let Playwright boot its deterministic server on :8000
 npx playwright test
 # Option B: point it at an already-running server

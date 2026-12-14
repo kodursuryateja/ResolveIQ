@@ -18,6 +18,7 @@ import {
   ListChecks,
   Loader2,
   MessageSquare,
+  MessageSquareWarning,
   PlayCircle,
   RefreshCw,
   Search,
@@ -124,7 +125,7 @@ type Tab = "timeline" | "evidence" | "report" | "conversation";
 export function InvestigationWorkspacePage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { has } = useAuth();
+  const { has, user } = useAuth();
 
   const [timeline, setTimeline] = useState<TimelineResponse | null>(null);
   const [events, setEvents] = useState<WorkflowEvent[]>([]);
@@ -148,6 +149,7 @@ export function InvestigationWorkspacePage() {
   const [savingAssignment, setSavingAssignment] = useState(false);
   const feedRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const clarificationCardRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(
     async (silent = false) => {
@@ -181,6 +183,9 @@ export function InvestigationWorkspacePage() {
   const status = investigation?.status ?? "created";
   const terminal = TERMINAL.has(status);
   const streamEnabled = Boolean(id) && !terminal;
+  const awaitingClarification =
+    status === "awaiting_clarification" || status === "needs_clarification";
+  const awaitingApproval = status === "awaiting_approval";
 
   // Poll the persisted timeline at a slow cadence as a resilience backstop; all
   // progressive updates still come from the real backend event log.
@@ -210,6 +215,10 @@ export function InvestigationWorkspacePage() {
   }, [events.length, autoScroll]);
 
   const approval: Approval | null = timeline?.approval ?? null;
+  const orgName = user?.org_name ?? "your organisation";
+  const blockedCopy = approval
+    ? approvalBlockedCopy(approval, orgName)
+    : `Waiting for an authorised administrator or approver in ${orgName} to approve the exact parameters.`;
   const execution: Execution | null = timeline?.execution ?? null;
   const verification = investigation?.verification ?? {};
   const report = investigation?.report ?? {};
@@ -229,6 +238,18 @@ export function InvestigationWorkspacePage() {
     setAssignValue(investigation.assigned_to ?? "");
     setPriorityValue(investigation.priority ?? "medium");
   }, [investigation?.id]);
+
+  // When a request is sent back for clarification, bring the answer box into
+  // view and focus it once. The banner above also links back here.
+  useEffect(() => {
+    if (!awaitingClarification) return;
+    const timer = window.setTimeout(() => {
+      clarificationCardRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      const input = document.getElementById("clarification-input");
+      if (input instanceof HTMLTextAreaElement) input.focus({ preventScroll: true });
+    }, 450);
+    return () => window.clearTimeout(timer);
+  }, [awaitingClarification, investigation?.id]);
 
   const phaseIndex = useMemo(() => {
     if (status === "completed" || status === "partially_completed" || status === "rejected") return PHASES.length;
@@ -345,6 +366,15 @@ export function InvestigationWorkspacePage() {
     }
   };
 
+  const revealClarification = () => {
+    clarificationCardRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    window.setTimeout(() => document.getElementById("clarification-input")?.focus(), 250);
+  };
+
+  const revealApproval = () => {
+    document.getElementById("approval-card")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
   if (loading && !timeline) {
     return (
       <div className="mx-auto max-w-[1500px] space-y-4">
@@ -414,6 +444,71 @@ export function InvestigationWorkspacePage() {
           </>
         }
       />
+
+      {awaitingClarification ? (
+        <div
+          role="alert"
+          aria-live="assertive"
+          className="mb-3 flex flex-wrap items-start gap-3 rounded-2xl border-2 border-amber-300 bg-gradient-to-r from-amber-50 via-amber-50/70 to-white px-4 py-3 shadow-[0_0_0_4px_rgba(251,191,36,0.14)]"
+        >
+          <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber-400/20 text-amber-700">
+            <MessageSquareWarning className="h-5 w-5" />
+            <span className="absolute -right-0.5 -top-0.5 h-3 w-3 animate-ping rounded-full bg-amber-500" />
+            <span className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full bg-amber-500" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-[13px] font-semibold text-amber-900">
+              Clarification required — the workflow is paused
+            </p>
+            <p className="mt-0.5 text-[11.5px] leading-relaxed text-amber-800">
+              {investigation.interpretation?.clarification_question ||
+                "Add the specific service, symptom or business impact so the investigation can proceed safely."}{" "}
+              Nothing is guessed and no tool runs until you answer.
+            </p>
+          </div>
+          <Button
+            size="sm"
+            variant="outline"
+            className="border-amber-300 bg-white text-amber-900 hover:bg-amber-100"
+            onClick={revealClarification}
+          >
+            Answer now
+          </Button>
+        </div>
+      ) : null}
+
+      {awaitingApproval ? (
+        <div
+          role="alert"
+          aria-live="assertive"
+          className="mb-3 flex flex-wrap items-start gap-3 rounded-2xl border-2 border-amber-300 bg-gradient-to-r from-amber-50 via-amber-50/70 to-white px-4 py-3 shadow-[0_0_0_4px_rgba(251,191,36,0.14)]"
+        >
+          <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber-400/20 text-amber-700">
+            <ShieldAlert className="h-5 w-5" />
+            <span className="absolute -right-0.5 -top-0.5 h-3 w-3 animate-ping rounded-full bg-amber-500" />
+            <span className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full bg-amber-500" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-[13px] font-semibold text-amber-900">
+              Administrator approval required — nothing has executed yet
+            </p>
+            <p className="mt-0.5 text-[11.5px] leading-relaxed text-amber-800">
+              {approval?.can_decide
+                ? "You can decide this request. Review the exact parameters, evidence and rollback plan below."
+                : blockedCopy}{" "}
+              The workflow resumes automatically after a decision.
+            </p>
+          </div>
+          <Button
+            size="sm"
+            variant="outline"
+            className="border-amber-300 bg-white text-amber-900 hover:bg-amber-100"
+            onClick={revealApproval}
+          >
+            {approval?.can_decide ? "Review decision" : "View approval"}
+          </Button>
+        </div>
+      ) : null}
 
       {deterministic ? (
         <div className="mb-3 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11.5px] leading-relaxed text-amber-800">
@@ -707,7 +802,7 @@ export function InvestigationWorkspacePage() {
         {/* --------------------------- RIGHT: gates --------------------------- */}
         <div className="space-y-4 xl:sticky xl:top-[72px] xl:max-h-[calc(100vh-88px)] xl:overflow-y-auto xl:pr-1">
           {approval ? (
-            <Card className={cn("border-l-4", approval.status === "pending" ? "border-l-warning" : approval.status === "approved" ? "border-l-success" : approval.status === "rejected" ? "border-l-critical" : "border-l-steel")}>
+            <Card id="approval-card" className={cn("border-l-4", approval.status === "pending" ? "border-l-warning" : approval.status === "approved" ? "border-l-success" : approval.status === "rejected" ? "border-l-critical" : "border-l-steel")}>
               <CardHeader
                 title="Human approval"
                 subtitle={approval.status === "pending" ? "Sensitive action paused" : `Decision: ${titleCase(approval.status)}`}
@@ -751,7 +846,7 @@ export function InvestigationWorkspacePage() {
                   ) : (
                     <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] text-amber-800">
                       <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                      Your role cannot decide a {approval.risk}-risk action. An authorised approver must act.
+                      {blockedCopy}
                     </div>
                   )
                 ) : (
@@ -763,6 +858,31 @@ export function InvestigationWorkspacePage() {
                     {approval.decision_note ? <p className="mt-1 italic">“{approval.decision_note}”</p> : null}
                   </div>
                 )}
+              </CardBody>
+            </Card>
+          ) : null}
+
+          {!approval ? (
+            <Card className="border-l-4 border-l-steel">
+              <CardHeader
+                title="Approval gate"
+                subtitle="Mandatory human control"
+                icon={<ShieldCheck className="h-4 w-4" />}
+                action={<Badge tone="steel">always on</Badge>}
+              />
+              <CardBody className="space-y-2 pt-4">
+                <p className="text-[11.5px] leading-relaxed text-slate-600">
+                  If the agents propose a state-changing action, the workflow pauses here and the exact
+                  parameters are sent to an authorised administrator or approver in{" "}
+                  {user?.org_name ?? "your organisation"}. Nothing executes automatically, and a requester
+                  can never approve their own action.
+                </p>
+                <div className="rounded-lg bg-ice px-2.5 py-2 text-[11px] text-slate-600">
+                  <p className="flex items-center gap-1.5 font-medium text-storm">
+                    <ShieldCheck className="h-3.5 w-3.5" /> No approval request yet
+                  </p>
+                  <p className="mt-0.5">This card turns amber the moment a decision is required.</p>
+                </div>
               </CardBody>
             </Card>
           ) : null}
@@ -827,25 +947,31 @@ export function InvestigationWorkspacePage() {
             </Card>
           ) : null}
 
-          {status === "awaiting_clarification" || status === "needs_clarification" ? (
-            <Card className="border-l-4 border-l-warning">
-              <CardHeader title="Clarification required" subtitle="The request was genuinely ambiguous" icon={<MessageSquare className="h-4 w-4" />} />
+          {awaitingClarification ? (
+            <div id="clarification-card" ref={clarificationCardRef}>
+            <Card
+              className="border-l-4 border-l-warning shadow-[0_0_0_4px_rgba(251,191,36,0.12)]"
+            >
+              <CardHeader title="Clarification required" subtitle="The request was genuinely ambiguous" icon={<MessageSquareWarning className="h-4 w-4" />} action={<Badge tone="warning">action needed</Badge>} />
               <CardBody className="space-y-2 pt-4">
                 <p className="text-[11.5px] leading-relaxed text-slate-600">
                   {investigation.interpretation?.clarification_question ||
                     "Add the specific service, symptom or business impact so the investigation can proceed safely."}
                 </p>
                 <Textarea
+                  id="clarification-input"
                   value={clarification}
                   onChange={(e) => setClarification(e.target.value)}
                   placeholder="e.g. The login page returns HTTP 500 for all employees since 08:30 UTC."
                   className="min-h-[84px]"
+                  aria-label="Clarification answer"
                 />
                 <Button size="sm" className="w-full" loading={busy === "clarify"} onClick={submitClarification} disabled={clarification.trim().length < 8}>
                   Submit clarification
                 </Button>
               </CardBody>
             </Card>
+            </div>
           ) : null}
 
           <Card>
@@ -1001,6 +1127,19 @@ export function InvestigationWorkspacePage() {
 /* -------------------------------------------------------------------------- */
 /* Evidence tab                                                               */
 /* -------------------------------------------------------------------------- */
+function approvalBlockedCopy(approval: Approval, orgName: string): string {
+  switch (approval.decision_blocked_reason) {
+    case "separation_of_duties":
+      return `You raised this request, so separation of duties prevents you from approving it. Another administrator or approver in ${orgName} must decide.`;
+    case "risk_ceiling":
+      return `Your role cannot decide a ${approval.risk}-risk action. An authorised administrator or approver in ${orgName} must act.`;
+    case "missing_permission":
+      return "Your account does not have approval permission. An administrator or approver must decide.";
+    default:
+      return `Waiting for an authorised administrator or approver in ${orgName} to approve the exact parameters.`;
+  }
+}
+
 function EvidenceTab({ investigation, toolInvocations }: { investigation: Investigation; toolInvocations: ToolInvocation[] }) {
   const knowledge = investigation.report?.retrieved_knowledge ?? [];
   const [filter, setFilter] = useState<"all" | "knowledge" | "tool">("all");

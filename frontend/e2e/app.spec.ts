@@ -134,6 +134,33 @@ test("searchable job title requests a role and an administrator grants it", asyn
   });
 });
 
+test("the AI assistant is role-aware, read-only and answers from permitted records", async ({ page }) => {
+  await signIn(page, "customer@resolveiq.demo");
+
+  await page.getByRole("button", { name: "Open AI assistant" }).click();
+  const dialog = page.getByRole("dialog", { name: "ResolveIQ assistant" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByText(/Tailored for/i)).toBeVisible();
+  await expect(dialog.getByText("Try an example", { exact: true })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "What is happening with my requests?" }).first()).toBeVisible();
+  await expect(dialog.getByText(/Read-only\. State-changing actions/i)).toBeVisible();
+
+  await dialog.getByRole("button", { name: "What is happening with my requests?" }).first().click();
+  await expect(dialog.getByText("Summarise the status of my recent requests.")).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect(dialog.getByText(/ASSISTANT/i).last()).toBeVisible();
+
+  // A different role receives its own suggestions, proving the widget is not
+  // one generic script for every account.
+  await page.evaluate(() => window.localStorage.clear());
+  await signIn(page, "approver@resolveiq.demo");
+  await page.getByRole("button", { name: "Open AI assistant" }).click();
+  const approverDialog = page.getByRole("dialog", { name: "ResolveIQ assistant" });
+  await expect(approverDialog.getByRole("button", { name: "What is waiting for approval?" }).first()).toBeVisible();
+  await expect(approverDialog.getByRole("button", { name: "What is happening with my requests?" })).toHaveCount(0);
+});
+
 test("a real investigation pauses for approval and never claims a verified fix", async ({ page }) => {
   // Separation of duties is enforced server-side, so a customer raises the
   // request and an administrator (a different user) makes the decision.

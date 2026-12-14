@@ -616,3 +616,46 @@ export interface Paginated<T> {
   page: number;
   page_size: number;
 }
+
+export interface AssistantSuggestion {
+  title: string;
+  prompt: string;
+  href?: string | null;
+}
+
+export interface AssistantExample {
+  title: string;
+  request: string;
+  services: string[];
+  context?: string | null;
+}
+
+export interface AssistantContext {
+  open_requests: number;
+  pending_approvals: number;
+  unread_notifications: number;
+  knowledge_documents: number;
+}
+
+export interface AssistantOverview {
+  greeting: string;
+  role: Role;
+  org_name?: string | null;
+  mode: "live" | "deterministic";
+  notice: string;
+  suggestions: AssistantSuggestion[];
+  examples: AssistantExample[];
+  context: AssistantContext;
+}
+
+export interface AssistantLink {
+  label: string;
+  href: string;
+}
+
+export interface AssistantReply {
+  reply: string;
+  mode: "live" | "deterministic";
+  suggestions: AssistantSuggestion[];
+  links: AssistantLink[];
+}

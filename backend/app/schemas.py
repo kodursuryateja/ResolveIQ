@@ -605,4 +605,61 @@ class BillingSummary(BaseModel):
     invoices: list[dict] = Field(default_factory=list)
 
 
+# --------------------------------------------------------------------------- #
+# In-app assistant
+# --------------------------------------------------------------------------- #
+class AssistantSuggestion(BaseModel):
+    title: str
+    prompt: str
+    href: str | None = None
+
+
+class AssistantExample(BaseModel):
+    title: str
+    request: str
+    services: list[str] = Field(default_factory=list)
+    context: str | None = None
+
+
+class AssistantContext(BaseModel):
+    open_requests: int = 0
+    pending_approvals: int = 0
+    unread_notifications: int = 0
+    knowledge_documents: int = 0
+
+
+class AssistantOverview(BaseModel):
+    greeting: str
+    role: str
+    org_name: str | None = None
+    mode: Literal["live", "deterministic"]
+    notice: str
+    suggestions: list[AssistantSuggestion]
+    examples: list[AssistantExample]
+    context: AssistantContext
+
+
+class AssistantMessage(BaseModel):
+    message: str = Field(min_length=2, max_length=1200)
+
+
+class AssistantLink(BaseModel):
+    label: str
+    href: str
+
+
+class AssistantReply(BaseModel):
+    reply: str
+    mode: Literal["live", "deterministic"]
+    suggestions: list[AssistantSuggestion] = Field(default_factory=list)
+    links: list[AssistantLink] = Field(default_factory=list)
+
+
+class AssistantAnswer(BaseModel):
+    """Structured model output for the assistant (validated, never trusted)."""
+
+    reply: str = Field(min_length=1, max_length=1400)
+    follow_ups: list[str] = Field(default_factory=list, max_length=3)
+
+
 TimelineResponse.model_rebuild()

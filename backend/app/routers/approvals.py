@@ -77,7 +77,10 @@ class _ApprovalContext:
             approval_id: int(count)
             for approval_id, count in db.execute(
                 select(Notification.approval_id, func.count(Notification.id))
-                .where(Notification.approval_id.in_(approval_ids))
+                .where(
+                    Notification.approval_id.in_(approval_ids),
+                    Notification.type == "approval_decision",
+                )
                 .group_by(Notification.approval_id)
             ).all()
         } if approval_ids else {}

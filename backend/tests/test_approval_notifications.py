@@ -89,6 +89,32 @@ def _notification_for(client, headers, approval_id: str) -> dict:
     return rows[0]
 
 
+def test_approval_request_notifies_org_approvers(client, tokens):
+    """The respective administrator/approver is notified when the gate opens."""
+    investigation_id = _create_and_wait(client, tokens["customer"])
+    approval = _pending_approval(client, tokens["customer"], investigation_id)
+
+    for role in ("approver", "admin"):
+        rows = client.get("/api/notifications?limit=200", headers=tokens[role]).json()
+        match = [
+            row
+            for row in rows
+            if row["type"] == "approval_required" and row["approval_id"] == approval["id"]
+        ]
+        assert match, f"{role} was not notified when the approval gate opened"
+        assert match[0]["link"] == f"/investigations/{investigation_id}"
+        assert match[0]["request_id"] == approval["request_id"]
+        assert "administrator or approver" in match[0]["body"]
+
+    # The requester gets a decision notification later, not a request to
+    # approve their own action.
+    requester_rows = client.get("/api/notifications?limit=200", headers=tokens["customer"]).json()
+    assert all(
+        row["approval_id"] != approval["id"] or row["type"] != "approval_required"
+        for row in requester_rows
+    )
+
+
 def test_approval_exposes_requester_and_notifies_requester(client, tokens):
     investigation_id = _create_and_wait(client, tokens["customer"])
     approval = _pending_approval(client, tokens["customer"], investigation_id)

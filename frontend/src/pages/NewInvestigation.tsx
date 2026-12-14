@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import {
@@ -16,34 +16,63 @@ import {
 import { PageHeader } from "../components/layout/AppShell";
 import { Badge, Button, Card, CardBody, CardHeader, ErrorNotice, Input, Label, Textarea } from "../components/ui/primitives";
 import { api, ApiError } from "../lib/api";
-import type { Investigation } from "../lib/types";
+import { useAuth } from "../lib/auth";
+import { roleLabel } from "../components/domain";
+import type { AssistantOverview, Investigation } from "../lib/types";
 
-const EXAMPLES = [
+const FALLBACK_EXAMPLES = [
   {
     title: "Payment failure",
     body: "Customers are experiencing payment failures, and orders are getting cancelled. Investigate the issue and recommend a resolution.",
     services: "payment-service, checkout-api",
+    context: "Failures started this morning around 09:00 UTC after a deployment.",
   },
   {
     title: "Login outage",
     body: "Employees are unable to log in to the internal application. Identify the issue and recommend a solution.",
     services: "identity-service",
+    context: "The failures affect every employee, not one team.",
   },
   {
     title: "Ambiguous request",
     body: "The application is not working properly. Fix it.",
     services: "",
+    context: "",
   },
 ];
 
 export function NewInvestigationPage() {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [request, setRequest] = useState("");
   const [context, setContext] = useState("");
   const [services, setServices] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<{ loc: string; msg: string }[]>([]);
+  const [examples, setExamples] = useState(FALLBACK_EXAMPLES);
+
+  useEffect(() => {
+    let cancelled = false;
+    api<AssistantOverview>("/assistant")
+      .then((overview) => {
+        if (cancelled || overview.examples.length === 0) return;
+        setExamples(
+          overview.examples.map((example) => ({
+            title: example.title,
+            body: example.request,
+            services: example.services.join(", "),
+            context: example.context ?? "",
+          })),
+        );
+      })
+      .catch(() => {
+        /* keep the local examples when the assistant endpoint is unavailable */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -149,7 +178,7 @@ export function NewInvestigationPage() {
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-ice px-3 py-2.5">
                 <p className="flex items-start gap-2 text-[11.5px] leading-relaxed text-slate-600">
                   <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-steel-dark" />
-                  Any action with side effects is paused for an authorised human decision. Nothing is executed automatically.
+                  Any action with side effects is paused for an authorised administrator or approver in your organisation. Nothing is executed automatically.
                 </p>
                 <Button type="submit" loading={submitting} disabled={submitting}>
                   <Send className="h-4 w-4" />
@@ -169,7 +198,7 @@ export function NewInvestigationPage() {
                 ["Plan", "Generate a task plan routed across specialist agents, then retrieve enterprise knowledge."],
                 ["Investigate", "Invoke allowlisted diagnostic tools with retries, timeouts and graceful degradation."],
                 ["Verify", "Extract factual claims and check each one against retrieved documents and tool output."],
-                ["Approve", "Sensitive actions pause until an authorised role approves the exact parameter set."],
+                ["Approve", "Sensitive actions pause until an administrator or approver in your organisation approves the exact parameter set."],
                 ["Report", "Produce an evidence-cited report that separates recommended, executed and verified outcomes."],
               ].map(([title, body], index) => (
                 <motion.div
@@ -191,27 +220,35 @@ export function NewInvestigationPage() {
             </CardBody>
           </Card>
 
-          <Card>
-            <CardHeader title="Try an example" subtitle="One click to prefill the request" icon={<Lightbulb className="h-4 w-4" />} />
+          <Card className="border-amber-200/80 shadow-[0_0_0_3px_rgba(251,191,36,0.08)]">
+            <CardHeader
+              title="Try an example"
+              subtitle={`Tailored for ${user?.name ?? "you"} · ${roleLabel(user?.role)}`}
+              icon={<Lightbulb className="h-4 w-4" />}
+              action={<Badge tone="warning">one click</Badge>}
+            />
             <CardBody className="space-y-2">
-              {EXAMPLES.map((example) => (
+              {examples.map((example) => (
                 <button
                   key={example.title}
                   type="button"
                   onClick={() => {
                     setRequest(example.body);
                     setServices(example.services);
-                    setContext("");
+                    setContext(example.context);
                   }}
-                  className="group flex w-full items-center justify-between gap-2 rounded-lg border border-border bg-white px-3 py-2 text-left transition-colors hover:border-steel/50 hover:bg-ice"
+                  className="group flex w-full items-center justify-between gap-2 rounded-lg border border-border bg-white px-3 py-2 text-left transition-colors hover:border-amber-300 hover:bg-amber-50"
                 >
                   <span className="min-w-0">
                     <span className="block text-[12px] font-medium text-storm">{example.title}</span>
                     <span className="mt-0.5 block truncate text-[11px] text-slate-500">{example.body}</span>
                   </span>
-                  <ArrowRight className="h-3.5 w-3.5 shrink-0 text-slate-400 group-hover:text-steel-dark" />
+                  <ArrowRight className="h-3.5 w-3.5 shrink-0 text-slate-400 group-hover:text-amber-700" />
                 </button>
               ))}
+              <p className="pt-1 text-[10.5px] leading-relaxed text-slate-400">
+                Examples are scoped to your role. The ambiguous one demonstrates the highlighted clarification flow.
+              </p>
             </CardBody>
           </Card>
 

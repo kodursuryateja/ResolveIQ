@@ -6,6 +6,50 @@ semantic versioning for application releases.
 
 ---
 
+## [6.1.3] — 2026-12-14 — Faster investigations, explicit approval gate and AI assistant
+
+### Added
+
+- A role-aware **Ask ResolveIQ** assistant is available on every signed-in page.
+  It answers only from records the caller may already read, discloses whether a
+  live model or the deterministic rules engine produced the answer, and never
+  approves, executes or mutates anything.
+- Each role gets its own **“Try an example”** prompts in the assistant and its
+  own prefilled example requests on the New request form (customer,
+  administrator, responder, approver and vendor).
+- A persistent **Approval gate** card explains the mandatory human control even
+  before an approval exists, and turns into the full decision card when one is
+  raised.
+
+### Changed
+
+- A request that is paused for clarification or administrator approval now
+  shows a prominent amber banner at the top of the workspace, with a direct
+  “Answer now” / “Review decision” action. The clarification box scrolls into
+  view and receives focus automatically.
+- When an approval is created, the organisation's **administrators and
+  approvers are notified** in-app, with the request id, title and a deep link.
+  Separation of duties is still enforced at decision time.
+- Approval copy consistently names “an administrator or approver in your
+  organisation” instead of an unspecified authorised role.
+
+### Fixed
+
+- An investigation no longer spends roughly a minute per agent retrying a model
+  whose **daily quota is exhausted**. A process-wide cooldown skips that model
+  immediately and uses the configured fallback; per-minute rate limits still
+  back off normally. When every model is blocked the client fails fast instead
+  of sleeping through retry hints measured in hours.
+- The approval list's `notifications_sent` counter now counts decision
+  notifications only, so pre-decision gate notifications do not inflate it.
+
+### Documentation
+
+- README, API reference, deployment guide and build status describe the
+  assistant endpoints, the approval gate behaviour and the model cooldown.
+
+---
+
 ## [6.1.2] — 2026-12-13 — Live model activation and accurate fallback wording
 
 ### Fixed

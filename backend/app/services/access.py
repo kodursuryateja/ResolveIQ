@@ -250,6 +250,9 @@ def notify_org_roles(
     body: str = "",
     type: str = "info",
     link: str | None = None,
+    approval_id: str | None = None,
+    request_id: str | None = None,
+    request_title: str | None = None,
 ) -> int:
     if not org_id:
         return 0
@@ -259,7 +262,18 @@ def notify_org_roles(
     count = 0
     for user in users:
         if role_of(user) in roles:
-            notify(db, user_id=user.id, org_id=org_id, title=title, body=body, type=type, link=link)
+            notify(
+                db,
+                user_id=user.id,
+                org_id=org_id,
+                title=title,
+                body=body,
+                type=type,
+                link=link,
+                approval_id=approval_id,
+                request_id=request_id,
+                request_title=request_title,
+            )
             count += 1
     return count
 

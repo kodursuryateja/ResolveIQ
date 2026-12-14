@@ -25,6 +25,7 @@ from sqlalchemy.exc import IntegrityError
 from ..config import settings
 from ..db import session_scope
 from ..models import Approval, ExecutionRecord, Investigation, ToolInvocation, User
+from ..services.access import notify, notify_org_roles
 from ..services.events import emit, persist_status, set_status
 from ..services.redact import redact
 from ..services.verification import build_evidence_index, revise_claims, verify_claims
@@ -357,13 +358,39 @@ def interpret_node(state: AgentState) -> dict:
         if needs_clarification:
             persist_status(db, inv, "needs_clarification")
             db.commit()
+            question = payload.get("clarification_question") or (
+                "Add the specific service, symptom or business impact so the investigation can proceed."
+            )
+            notify(
+                db,
+                user_id=inv.created_by,
+                org_id=inv.org_id,
+                title=f"Clarification required · {inv.incident_key}",
+                body=question,
+                type="clarification_required",
+                link=f"/investigations/{inv_id}",
+                request_id=inv.incident_key,
+                request_title=inv.title,
+            )
+            if inv.assigned_to and inv.assigned_to != inv.created_by:
+                notify(
+                    db,
+                    user_id=inv.assigned_to,
+                    org_id=inv.org_id,
+                    title=f"Customer clarification requested · {inv.incident_key}",
+                    body=question,
+                    type="clarification_required",
+                    link=f"/investigations/{inv_id}",
+                    request_id=inv.incident_key,
+                    request_title=inv.title,
+                )
             emit(
                 db, inv_id, type="clarification_required",
                 title="Clarification required before investigation",
-                detail=payload.get("clarification_question"),
+                detail=question,
                 level="warning",
                 agent="Business Interpretation Agent",
-                data={"question": payload.get("clarification_question")},
+                data={"question": question},
             )
             return {"interpretation": payload, "status": "needs_clarification", "mode": mode}
 
@@ -887,6 +914,7 @@ def propose_action_node(state: AgentState) -> dict:
                 Approval.investigation_id == inv_id, Approval.action_key == action_key
             )
         )
+        is_new_approval = approval is None
         if approval is None:
             approval = Approval(
                 investigation_id=inv_id,
@@ -916,6 +944,25 @@ def propose_action_node(state: AgentState) -> dict:
                 )
         persist_status(db, inv, "awaiting_approval")
         db.commit()
+        # Notify the respective organisation's administrators and approvers so
+        # the human gate is actionable, not just visible to whoever opens the
+        # request. Separation of duties is still enforced at decision time.
+        if is_new_approval:
+            notify_org_roles(
+                db,
+                org_id=inv.org_id,
+                roles={"admin", "approver"},
+                title=f"Approval required · {inv.incident_key}",
+                body=(
+                    f"{inv.title} — an authorised administrator or approver in your "
+                    "organisation must approve the proposed action before it executes."
+                ),
+                type="approval_required",
+                link=f"/investigations/{inv_id}",
+                approval_id=approval.id,
+                request_id=inv.incident_key,
+                request_title=inv.title,
+            )
         payload = _approval_payload(db, approval)
         emit(db, inv_id, type="approval_requested",
              title=f"Human approval required · {action['action_type'].replace('_', ' ')} · {approval.risk.upper()} risk",

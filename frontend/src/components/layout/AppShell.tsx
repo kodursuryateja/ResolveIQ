@@ -35,6 +35,7 @@ import { useNotificationStream } from "../../lib/stream";
 import type { Notification } from "../../lib/types";
 import { Badge, Button } from "../ui/primitives";
 import { roleLabel } from "../domain";
+import { AssistantDock } from "../AssistantDock";
 
 interface NavItem {
   to: string;
@@ -535,6 +536,7 @@ export function AppShell() {
         <main className="min-w-0 flex-1 px-4 py-5 sm:px-6 sm:py-6">
           <Outlet />
         </main>
+        <AssistantDock />
       </div>
     </div>
   );
@@ -629,7 +631,7 @@ function SidebarContent({
         </div>
         <div className="mt-2 flex items-center justify-between gap-2 px-1">
           <span className="flex items-center gap-1.5 text-[10.5px] text-slate-400">
-            <BadgeCheck className="h-3.5 w-3.5 text-steel" /> v6.1.2 · audit on
+            <BadgeCheck className="h-3.5 w-3.5 text-steel" /> v6.1.3 · audit on
           </span>
           <span className="flex items-center gap-1 text-[10.5px] text-slate-400">
             <ListChecks className="h-3.5 w-3.5 text-steel" /> tenant scoped
