@@ -1,0 +1,113 @@
+# ResolveIQ — Render Blueprint (free plan)
+#
+# Deploy a single unified Docker web service (FastAPI API + built React SPA)
+# backed by an external Neon free-tier PostgreSQL database.
+#
+# Secrets are marked `sync: false`: Render prompts for them during Blueprint
+# creation and never stores them in this repository.
+#   DATABASE_URL      Neon pooled PostgreSQL URL (postgresql+psycopg://...)
+#   GEMINI_API_KEY   Google AI Studio API key
+#
+# No paid add-ons, disks or plans are requested. The free web instance sleeps
+
+# after 15 minutes of inactivity and wakes on the next request.
+
+services:
+  - type: web
+    name: resolveiq
+    runtime: docker
+    plan: free
+    # Matches the Neon project region; free instances are available here.
+    region: singapore
+    numInstances: 1
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: LOG_LEVEL
+        value: INFO
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+
+      # ---- demo access (labelled review stack) ----
+      - key: SEED_DEMO_USERS
+        value: "true"
+      - key: ALLOW_DEMO_SEEDING_IN_PRODUCTION
+        value: "true"
+      - key: DEMO_PASSWORD
+        value: ResolveIQ!2026
+      # Same-origin SPA in production; RENDER_EXTERNAL_URL is appended at runtime
+      # so the fallback service name works without another deploy.
+      - key: ALLOWED_ORIGINS
+        value: https://resolveiq.onrender.com,https://resolveiq-ai.onrender.com
+
+      # ---- persistence ----
+      # Workflow checkpoints live in Neon PostgreSQL, not the ephemeral container.
+      - key: CHECKPOINT_BACKEND
+        value: postgres
+      - key: CHECKPOINT_POOL_SIZE
+        value: "2"
+      # Chunks and embeddings are stored in PostgreSQL; this avoids Chroma's
+      # ephemeral index and keeps memory inside the 512 MB free instance.
+      - key: KNOWLEDGE_BACKEND
+        value: sqlite-cosine
+      - key: RUN_MIGRATIONS_ON_STARTUP
+        value: "true"
+
+      # ---- model integration ----
+      - key: LLM_MODEL
+        value: gemini-3.5-flash-lite
+      - key: LLM_FALLBACK_MODEL
+        value: gemini-3-flash-preview
+      - key: LLM_EMBEDDING_MODEL
+        value: gemini-embedding-001
+      - key: LLM_TIMEOUT_SECONDS
+        value: "30"
+      - key: LLM_TIMEOUT_COOLDOWN_SECONDS
+        value: "120"
+      - key: LLM_MAX_RETRIES
+        value: "2"
+      - key: LLM_MIN_INTERVAL_SECONDS
+        value: "0"
+      - key: LLM_RATE_LIMIT_INTERVAL_SECONDS
+        value: "4.5"
+      - key: LLM_RETRY_MAX_SLEEP_SECONDS
+        value: "30"
+      - key: LLM_MAX_CALLS_PER_INVESTIGATION
+        value: "26"
+      - key: ALLOW_DETERMINISTIC_FALLBACK
+        value: "true"
+
+      # ---- tools ----
+      - key: ENABLE_LIVE_NETWORK
+        value: "true"
+      - key: ALLOWLISTED_HOSTS
+        value: httpbin.org,api.github.com,status.github.com,example.com,www.google.com
+      - key: GITHUB_TOKEN
+        value: ""
+      - key: GITHUB_REPO
+        value: ""
+
+      # ---- free-tier safeguards ----
+      # Two concurrent investigations fit the 0.1 CPU / 512 MB instance.
+      - key: MAX_CONCURRENT_WORKFLOWS
+        value: "2"
+      - key: CHECKPOINT_BUSY_TIMEOUT_MS
+        value: "30000"
+      # Coarse per-IP limiter; auth and request-creation endpoints have their own
+      # buckets. Trust Render's proxy header so the limit is per real client.
+      - key: RATE_LIMIT_PER_MINUTE
+        value: "120"
+      - key: FORWARDED_ALLOW_IPS
+        value: "*"
+      - key: EVALUATION_ENABLED
+        value: "true"

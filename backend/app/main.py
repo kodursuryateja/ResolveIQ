@@ -64,6 +64,20 @@ async def lifespan(app: FastAPI):
             "(ALLOW_DEMO_SEEDING_IN_PRODUCTION=true). This stack must never handle real data."
         )
     bootstrap()
+
+    # Workflow state must survive a restart on an ephemeral cloud filesystem.
+    from .agents.graph import (
+        close_checkpoint_pool,
+        setup_checkpoint_tables,
+        using_postgres_checkpoints,
+    )
+
+    setup_checkpoint_tables()
+    logger.info(
+        "workflow checkpoints: %s",
+        "postgresql" if using_postgres_checkpoints() else "sqlite",
+    )
+
     yield
     # Graceful shutdown: give in-flight workflows a bounded window to checkpoint.
     from .agents.workflow import active_count, shutdown_worker_pool
@@ -73,6 +87,7 @@ async def lifespan(app: FastAPI):
             break
         await asyncio.sleep(0.25)
     shutdown_worker_pool(wait=False)
+    close_checkpoint_pool()
     logger.info("shutting down %s (active workflows=%s)", settings.app_name, active_count())
 
 

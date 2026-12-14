@@ -1,14 +1,40 @@
 # Build status
 
-**Release:** 6.1.5
+**Release:** 6.2.0
 **Date:** 2026-12-14
 **Branch:** `main`
-**Status:** complete for the authorised scope; running and verified locally on
-host port `8002`.
+**Status:** cloud deployment ready; local stack still running and verified on
+host port `8002`, with the Render + Neon deployment pending the dashboard steps.
 
 ---
 
-## Current patch — 6.1.5 (2026-12-14)
+## Current patch — 6.2.0 (2026-12-14)
+
+ResolveIQ is packaged for a durable free-tier cloud deployment. Workflow state
+moved from a container-local SQLite file to PostgreSQL
+(`langgraph-checkpoint-postgres`), so pending approvals, clarifications and
+in-flight graph state survive restarts and redeploys. The vector backend can now
+read the Gemini embeddings already stored in PostgreSQL (`KNOWLEDGE_BACKEND=sqlite-cosine`)
+instead of Chroma's ephemeral on-disk index, which saves memory and removes the
+need for a paid persistent disk. The container honours Render's injected `PORT`,
+exposes `/api/health`, normalises Neon's `postgresql://` URL to the bundled
+psycopg 3 driver, and tunes the PostgreSQL pool for serverless databases.
+`render.yaml` defines a single free Docker web service with no paid add-ons.
+
+Verified locally with a production image against a separate PostgreSQL
+database: **108 backend tests**, **22 frontend tests**, `tsc` and a production
+build; a live investigation paused at `awaiting_approval`, the container was
+restarted, and the pending approval, notifications and checkpoints were intact
+and resumed to `partially_completed`. A live model call fell back to the
+deterministic engine during the rehearsal because Gemini's free quota returned
+`503`/`429`; the fallback path is labelled in the UI.
+
+The Render dashboard deployment and public-URL verification follow in
+`docs/RENDER_NEON_DEPLOYMENT.md`.
+
+---
+
+## Previous patch — 6.1.5 (2026-12-14)
 
 Investigations now fail over in seconds instead of minutes. Live logs showed the
 primary `gemini-3-flash-preview` model returning `504 DEADLINE_EXCEEDED` (and

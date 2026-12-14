@@ -6,6 +6,39 @@ semantic versioning for application releases.
 
 ---
 
+## [6.2.0] — 2026-12-14 — Durable Render + Neon cloud deployment
+
+### Added
+
+- **`render.yaml`** defines a single free Render Docker web service with a
+  `/api/health` check, generated `SECRET_KEY`, and prompted
+  `DATABASE_URL` / `GEMINI_API_KEY` secrets. No disk, paid plan or domain.
+- **PostgreSQL LangGraph checkpoints**
+  (`langgraph-checkpoint-postgres==2.0.25`): pending approvals, clarifications
+  and in-flight graph state survive container restarts and redeploys. The
+  checkpointer uses a small `psycopg_pool` pool and is selected automatically
+  when `DATABASE_URL` is PostgreSQL (`CHECKPOINT_BACKEND=auto`).
+- **Configurable knowledge backend** (`KNOWLEDGE_BACKEND`):
+  `sqlite-cosine` reads the chunks and Gemini embeddings already stored in
+  PostgreSQL, avoiding Chroma's ephemeral on-disk index and its memory cost.
+- Cloud deployment guide at `docs/RENDER_NEON_DEPLOYMENT.md`.
+
+### Changed
+
+- The container honours Render's injected `PORT` and still defaults to `8000`
+  for Docker Compose.
+- PostgreSQL engine tuning: bounded pool, pre-ping and connection recycling for
+  managed/serverless databases.
+- Free-tier profile: one worker, two concurrent investigations, two checkpoint
+  connections and a 120 requests/minute per-client HTTP limit.
+
+### Tests
+
+- Added cloud configuration regressions for DSN normalisation, checkpoint
+  backend selection and the low-memory vector backend.
+
+---
+
 ## [6.1.5] — 2026-12-14 — Fast failover when a model misses its deadline
 
 ### Fixed

@@ -13,6 +13,7 @@ Graph shape (conditional edges marked *):
 from __future__ import annotations
 
 import logging
+import re
 import sqlite3
 import threading
 from pathlib import Path
@@ -36,6 +37,87 @@ logger = logging.getLogger("resolveiq.graph")
 _local = threading.local()
 _wal_lock = threading.Lock()
 _wal_ready = False
+
+# PostgreSQL checkpoints.  One pooled saver is shared by all worker threads:
+# PostgreSQLSaver serialises writes internally and borrowing from a small pool
+# lets Neon suspend/restart under us without leaving per-thread dead sockets.
+# Kept separate from the SQLite thread-local saver so an existing local stack
+# can continue to resume its SQLite checkpoints until it is migrated.
+_pg_lock = threading.Lock()
+_pg_pool = None
+_pg_saver = None
+
+
+def using_postgres_checkpoints() -> bool:
+    """Whether LangGraph workflow state should live in PostgreSQL."""
+    backend = (settings.checkpoint_backend or "auto").strip().lower()
+    if backend in {"postgres", "postgresql", "pg"}:
+        return True
+    if backend in {"sqlite", "sqlite3"}:
+        return False
+    return settings.database_url.startswith(("postgresql", "postgres"))
+
+
+def postgres_checkpoint_dsn() -> str:
+    """Normalise the SQLAlchemy URL into a libpq/psycopg connection string."""
+    dsn = settings.database_url.strip()
+    dsn = re.sub(r"^postgres(?:ql)?\+[a-z0-9_]+://", "postgresql://", dsn, flags=re.IGNORECASE)
+    if dsn.startswith("postgres://"):
+        dsn = "postgresql://" + dsn[len("postgres://") :]
+    return dsn
+
+
+def _postgres_checkpointer():
+    global _pg_pool, _pg_saver
+    with _pg_lock:
+        if _pg_saver is not None:
+            return _pg_saver
+        from langgraph.checkpoint.postgres import PostgresSaver
+        from psycopg.rows import dict_row
+        from psycopg_pool import ConnectionPool
+
+        pool = ConnectionPool(
+            conninfo=postgres_checkpoint_dsn(),
+            min_size=1,
+            max_size=max(1, int(settings.checkpoint_pool_size)),
+            kwargs={
+                "autocommit": True,
+                # Required when the connection goes through a transaction pooler
+                # such as Neon's pooled endpoint.
+                "prepare_threshold": 0,
+                "row_factory": dict_row,
+                "connect_timeout": 15,
+            },
+            check=ConnectionPool.check_connection,
+            max_idle=240,
+            max_lifetime=1800,
+            open=True,
+        )
+        _pg_pool = pool
+        _pg_saver = PostgresSaver(pool)
+        return _pg_saver
+
+
+def setup_checkpoint_tables() -> None:
+    """Create/upgrade LangGraph's PostgreSQL tables (idempotent)."""
+    if not using_postgres_checkpoints():
+        return
+    saver = _postgres_checkpointer()
+    with _pg_lock:
+        saver.setup()
+    logger.info("LangGraph checkpoints ready in PostgreSQL")
+
+
+def close_checkpoint_pool() -> None:
+    """Release the shared PostgreSQL checkpoint pool on shutdown."""
+    global _pg_pool, _pg_saver
+    with _pg_lock:
+        pool, _pg_pool, _pg_saver = _pg_pool, None, None
+    if pool is not None:
+        try:
+            pool.close()
+        except Exception:  # noqa: BLE001 - best effort on shutdown
+            logger.debug("could not close checkpoint pool", exc_info=True)
 
 
 def _ensure_wal() -> None:
@@ -61,7 +143,9 @@ def _ensure_wal() -> None:
         _wal_ready = True
 
 
-def get_checkpointer() -> SqliteSaver:
+def get_checkpointer():
+    if using_postgres_checkpoints():
+        return _postgres_checkpointer()
     checkpointer = getattr(_local, "checkpointer", None)
     if checkpointer is None:
         _ensure_wal()
@@ -275,13 +359,14 @@ def get_graph():
 
 def close_thread_state() -> None:
     """Release this thread's checkpoint connection (used on graceful shutdown)."""
-    checkpointer = getattr(_local, "checkpointer", None)
-    conn = getattr(checkpointer, "conn", None)
-    if conn is not None:
-        try:
-            conn.close()
-        except Exception:  # noqa: BLE001 - best effort on worker teardown
-            logger.debug("could not close checkpoint connection", exc_info=True)
+    if not using_postgres_checkpoints():
+        checkpointer = getattr(_local, "checkpointer", None)
+        conn = getattr(checkpointer, "conn", None)
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:  # noqa: BLE001 - best effort on worker teardown
+                logger.debug("could not close checkpoint connection", exc_info=True)
     for name in ("checkpointer", "graph"):
         if hasattr(_local, name):
             delattr(_local, name)

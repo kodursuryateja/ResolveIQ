@@ -49,7 +49,10 @@ file is git-ignored.
 | `DEMO_PASSWORD` | `ResolveIQ!2026` | Change for shared environments |
 | `RATE_LIMIT_PER_MINUTE` | `240` | Per user/IP |
 | `MAX_CONCURRENT_WORKFLOWS` | `4` | Worker pool size |
+| `CHECKPOINT_BACKEND` | `auto` | `postgres` when `DATABASE_URL` is PostgreSQL; `sqlite` for the legacy local file |
+| `CHECKPOINT_POOL_SIZE` | `4` | PostgreSQL checkpoint pool size |
 | `CHECKPOINT_BUSY_TIMEOUT_MS` | `30000` | SQLite checkpoint lock wait |
+| `KNOWLEDGE_BACKEND` | `auto` | `sqlite-cosine` on free cloud hosts (no Chroma index/disk) |
 | `EVALUATION_ENABLED` | `true` | Evaluation Lab |
 
 Secrets are never returned by the API or written to logs.
@@ -84,6 +87,13 @@ Expected health shape:
 {"status":"ok","version":"6.1.5","database":"ok","llm_configured":true,
  "knowledge_backend":"chroma","active_workflows":0,"max_concurrent_workflows":4}
 ```
+
+### Render + Neon free tier
+
+See [`RENDER_NEON_DEPLOYMENT.md`](RENDER_NEON_DEPLOYMENT.md) for the complete
+free-tier deployment: Neon PostgreSQL, Render Blueprint, PostgreSQL-backed
+LangGraph checkpoints, the low-memory vector backend, health checks and the
+restart-durability verification.
 
 ### Model cooldowns: quota and deadlines
 

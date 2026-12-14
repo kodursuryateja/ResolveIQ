@@ -19,6 +19,27 @@ recommendation as an executed or verified fix unless the backend can prove it.
 
 ---
 
+## Release 6.2.0 — durable Render + Neon cloud deployment
+
+ResolveIQ can now run as a single public HTTPS service with no laptop, Docker
+Desktop or tunnel in the loop. The unified container (FastAPI + built React SPA)
+deploys to Render's free web-service plan and keeps all state in a Neon free-tier
+PostgreSQL database.
+
+| Area | Change |
+|---|---|
+| **Durable workflow state** | LangGraph checkpoints move from a container-local SQLite file to PostgreSQL via `langgraph-checkpoint-postgres`. Pending approvals, clarifications and in-flight graph state survive restarts and redeploys. |
+| **Disposable container** | The vector index no longer depends on Chroma's on-disk directory. `KNOWLEDGE_BACKEND=sqlite-cosine` reads the chunk embeddings already stored in PostgreSQL, saving memory and removing the need for a paid persistent disk. |
+| **Free-tier sizing** | One worker, a two-investigation concurrency cap, a small checkpoint connection pool and no Chroma/ONNX runtime keep the service inside Render's 512 MB / 0.1 CPU free instance. |
+| **Dynamic port + health** | The container honours Render's injected `PORT` and exposes `/api/health` for platform health checks. |
+| **Quota protection** | The per-IP HTTP limiter is set to 120 requests/minute, logins and request creation keep their own buckets, and each investigation retains its 26-call model budget. |
+| **One-command deploy** | `render.yaml` defines the free web service, health check, non-secret environment and the two secrets Render prompts for. No paid plans, disks, add-ons or domains. |
+
+The verified deployment is documented in
+[`docs/RENDER_NEON_DEPLOYMENT.md`](docs/RENDER_NEON_DEPLOYMENT.md).
+
+---
+
 ## Release 6.1.5 — investigations fail over in seconds, not minutes
 
 Live investigations felt like they had hung because the primary model kept
@@ -405,10 +426,11 @@ than only a demonstration:
 
 - **Concurrent investigations.** The Phase 3 global execution lock is gone.
   Independent investigations run on a bounded in-process worker pool
-  (`MAX_CONCURRENT_WORKFLOWS`, default 4), and each worker thread owns its own
-  LangGraph SQLite checkpoint connection (WAL mode, busy timeout). One request
-  no longer waits for every other request to finish. A multi-replica deployment
-  still needs a shared checkpointer and an external queue.
+  (`MAX_CONCURRENT_WORKFLOWS`, default 4). Checkpoints use PostgreSQL when
+  `DATABASE_URL` is PostgreSQL (`CHECKPOINT_BACKEND=auto`), or a thread-local
+  SQLite file (WAL mode, busy timeout) for local development. A multi-replica
+  deployment still needs an external queue, although its checkpoint state is
+  already shared.
 - **Metrics.** `GET /api/metrics` (permission `settings:read`, tenant-scoped)
   returns live worker occupancy, peak concurrency, investigation totals and
   verified-resolution rate, mean latency, knowledge index size and model
@@ -451,6 +473,8 @@ Key values:
 | `ALLOW_DEMO_SEEDING_IN_PRODUCTION` | Second explicit opt-in required before demo accounts may be seeded with `ENVIRONMENT=production`. The Compose review stack sets it; real deployments must leave it false. |
 | `ALLOW_DETERMINISTIC_FALLBACK` | Offline development fallback; never hidden in the UI. |
 | `MAX_CONCURRENT_WORKFLOWS` | Independent investigations executing at once (default 4). |
+| `CHECKPOINT_BACKEND` / `CHECKPOINT_POOL_SIZE` | `auto` uses PostgreSQL checkpoints when `DATABASE_URL` is PostgreSQL; pool size bounds Neon connections. |
+| `KNOWLEDGE_BACKEND` | `auto` (Chroma) or `sqlite-cosine` for free hosts: reads embeddings from PostgreSQL with no persistent index. |
 
 Secrets are never returned by the API; `/api/settings` exposes only booleans and
 non-sensitive runtime values.

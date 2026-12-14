@@ -66,6 +66,12 @@ class VectorStore:
         self.backend = "sqlite-cosine"
         self._collection = None
         self._client = None
+        preference = (settings.knowledge_backend or "auto").strip().lower()
+        if preference in {"sqlite", "sqlite-cosine", "cosine"}:
+            # Chunks and embeddings are stored in PostgreSQL/SQLite; skipping
+            # Chroma saves memory and needs no persistent disk on free hosts.
+            logger.info("vector store: sqlite-cosine (configured)")
+            return
         try:
             import chromadb
             from chromadb.config import Settings as ChromaSettings

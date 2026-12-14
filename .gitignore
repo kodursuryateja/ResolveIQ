@@ -3,6 +3,10 @@
 .env.*
 !.env.example
 !backend/.env.example
+# cloud deployment credentials (never commit)
+.deploy.local
+.deploy.env
+
 
 # ---- python ----
 __pycache__/

@@ -17,14 +17,28 @@ from .config import settings
 
 logger = logging.getLogger("resolveiq.db")
 
-_connect_args = {"check_same_thread": False} if settings.database_url.startswith("sqlite") else {}
-
-engine = create_engine(
-    settings.database_url,
-    echo=settings.sql_echo,
-    pool_pre_ping=True,
-    connect_args=_connect_args,
+_is_sqlite = settings.database_url.startswith("sqlite")
+_connect_args = (
+    {"check_same_thread": False}
+    if _is_sqlite
+    # Neon's pooled endpoint runs PgBouncer in transaction mode; disable
+    # psycopg's named prepared statements so connections can move between
+    # server sessions safely. The direct endpoint accepts this too.
+    else {"prepare_threshold": 0}
 )
+
+_engine_options: dict = {
+    "echo": settings.sql_echo,
+    "pool_pre_ping": True,
+    "connect_args": _connect_args,
+}
+if not _is_sqlite:
+    # Managed PostgreSQL (Neon) closes idle connections on autosuspend; a
+    # bounded pool with pre-ping and periodic recycling reconnects cleanly and
+    # keeps the total connection count well inside the free-tier limit.
+    _engine_options.update(pool_size=5, max_overflow=5, pool_recycle=1800, pool_timeout=30)
+
+engine = create_engine(settings.database_url, **_engine_options)
 
 if settings.database_url.startswith("sqlite"):
 

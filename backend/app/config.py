@@ -11,6 +11,7 @@ import os
 from functools import lru_cache
 from pathlib import Path
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -88,6 +89,10 @@ class Settings(BaseSettings):
     workflow_thread_prefix: str = "resolveiq"
 
     # ---- RAG ----
+    # ``auto`` prefers Chroma and falls back to SQLite cosine.  ``sqlite-cosine``
+    # skips Chroma entirely: chunks and embeddings already live in the relational
+    # database, which keeps memory low and needs no persistent disk (Render free).
+    knowledge_backend: str = "auto"
     chroma_dir: str = str(DATA_DIR / "chroma")
     knowledge_collection: str = "enterprise_knowledge"
     chunk_size: int = 900
@@ -111,6 +116,14 @@ class Settings(BaseSettings):
 
     # ---- workflow checkpoints & execution ----
     checkpoint_db: str = str(DATA_DIR / "checkpoints.sqlite")
+    # ``auto`` uses PostgreSQL whenever DATABASE_URL is PostgreSQL and SQLite
+    # otherwise.  PostgreSQL checkpoints survive container restarts and are
+    # required on ephemeral cloud filesystems (Render).  Set ``sqlite`` to keep
+    # an existing local stack on its SQLite checkpoint file.
+    checkpoint_backend: str = "auto"
+    # Connections borrowed by the LangGraph checkpointer.  A small pool keeps
+    # Neon connection usage bounded; the saver serialises writes internally.
+    checkpoint_pool_size: int = 4
     # SQLite checkpoints are safe for concurrent threads when each worker owns
     # its own connection and waits on the file lock instead of failing fast.
     checkpoint_busy_timeout_ms: int = 30_000
@@ -122,9 +135,30 @@ class Settings(BaseSettings):
     # ---- evaluation ----
     evaluation_enabled: bool = True
 
+    @field_validator("database_url", mode="after")
+    @classmethod
+    def _use_psycopg_driver(cls, value: str) -> str:
+        """Accept a plain Neon/libpq URL and select the installed psycopg 3 driver.
+
+        Neon's dashboard copies ``postgresql://...``.  SQLAlchemy would resolve
+        that to psycopg2, which this image does not ship, so normalise it here.
+        """
+        value = value.strip()
+        if value.startswith("postgres://"):
+            return "postgresql+psycopg://" + value[len("postgres://") :]
+        if value.startswith("postgresql://"):
+            return "postgresql+psycopg://" + value[len("postgresql://") :]
+        return value
+
     @property
     def cors_origins(self) -> list[str]:
-        return [o.strip() for o in self.allowed_origins.split(",") if o.strip()]
+        origins = [o.strip() for o in self.allowed_origins.split(",") if o.strip()]
+        # Render injects the live service URL; include it so the same blueprint
+        # works when the service name has to fall back to resolveiq-ai.
+        public_url = os.getenv("RENDER_EXTERNAL_URL", "").strip()
+        if public_url and public_url not in origins:
+            origins.append(public_url)
+        return origins
 
     @property
     def allowed_hosts(self) -> list[str]:
