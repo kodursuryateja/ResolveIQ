@@ -1,6 +1,6 @@
 # Build status
 
-**Release:** 6.1.4
+**Release:** 6.1.5
 **Date:** 2026-12-14
 **Branch:** `main`
 **Status:** complete for the authorised scope; running and verified locally on
@@ -8,7 +8,26 @@ host port `8002`.
 
 ---
 
-## Current patch — 6.1.4 (2026-12-14)
+## Current patch — 6.1.5 (2026-12-14)
+
+Investigations now fail over in seconds instead of minutes. Live logs showed the
+primary `gemini-3-flash-preview` model returning `504 DEADLINE_EXCEEDED` (and
+exhausting its 20-request daily free-tier quota). The client treated the deadline
+as retryable and repeated the full 60-second wait three times per agent node
+before trying the fallback, which is why a request appeared to hang. A deadline is
+now terminal for that model in the call: the fallback is tried immediately and the
+stalled model is skipped for 120 seconds so later nodes do not re-stall. The
+per-request deadline is 30 seconds, and `gemini-3.5-flash-lite` (which answered in
+~2.4 s) is the default primary with the preview model as last-resort fallback.
+Daily-quota `429` cooldowns and bounded per-minute retries are unchanged.
+
+Verified with **101 backend tests**, **22 frontend tests**, **9 Playwright
+journeys**, a production frontend build and a rebuilt container serving
+`/api/health` version `6.1.5` with existing data preserved.
+
+---
+
+## Previous patch — 6.1.4 (2026-12-14)
 
 Notifications are now personal and prominent. When a user signs in, their own
 unread notifications open in a focused pop-up with the count, request id, type
@@ -64,7 +83,7 @@ field and 3D constellation, using the exact five-swatch palette (Deep Storm
 Cloud White `#F8FAFC`). That release added production-safe demo seeding,
 end-to-end coverage of the demo credential hand-off, and a Vite 8 / Vitest 5
 toolchain with **0 `npm audit` findings**. Every existing workflow, demo account
-and test remained intact; the 6.1.0 baseline is preserved by the 6.1.4 patch.
+and test remained intact; the 6.1.0 baseline is preserved by the 6.1.5 patch.
 
 Phase 5 was the final integration and verification phase of the original build.
 It added an authoritative Alembic migration path, repaired a cross-investigation
@@ -182,15 +201,16 @@ existing tables. Revision `0003` widens `resolution_status` to 64 characters.
 
 | Check | Result |
 |---|---|
-| Reproducible build | `docker compose build` completed on the 6.1.4 release tree |
-| Image | `resolveiq:local`, 206.9 MB, non-root uid 10001, Python 3.13 slim + built SPA, `sha256:5f2838f928db` |
-| Container | `defaultproject-app-1`, healthy, `0.0.0.0:8002->8000/tcp`, recreated from the 6.1.4 image with volumes preserved |
-| Health | `{"status":"ok","version":"6.1.4","database":"ok","llm_configured":true,"knowledge_backend":"sqlite-cosine",...}` |
+| Reproducible build | `docker compose up -d --build app` completed on the 6.1.5 release tree |
+| Image | `resolveiq:local`, 206.9 MB, non-root uid 10001, Python 3.13 slim + built SPA, `sha256:3792f8e74a6b` |
+| Container | `defaultproject-app-1`, healthy, `0.0.0.0:8002->8000/tcp`, recreated from the 6.1.5 image with volumes preserved |
+| Health | `{"status":"ok","version":"6.1.5","database":"ok","llm_configured":true,"knowledge_backend":"chroma","active_workflows":0,"max_concurrent_workflows":4}` |
 | Readiness | `{"ready":true,"checks":{"database":"ok","knowledge_index":"ok","llm":"configured","tools":"7 registered"}}` |
-| SPA | `GET /` and `GET /login` return 200; the served bundle is `index-B635vA2L.js`, shows “Live model mode” and `v6.1.4` |
+| SPA | `GET /` and `GET /login` return 200; the served bundle is `index-J3bxLcHH.js`, shows “Live model mode” and `v6.1.5` |
 | Login | `admin@resolveiq.demo` succeeds inside the built image |
 | Notification pop-up | Signed in as `approver@resolveiq.demo`; the dialog showed that user's own 2 unread approval notifications with request ids `INC-2026-0024` and `INC-2026-0022`, and the header bell was highlighted amber |
-| Data after redeploy | 13 users, 24 investigations, 10 knowledge documents, 60 notifications preserved |
+| Data after redeploy | 14 users, 26 investigations, 10 knowledge documents and 66 notifications preserved; the smoke run added `INC-2026-0027` |
+| Latency smoke run | `INC-2026-0027` (live, `gemini-3.5-flash-lite`) finished `partially_completed` in **46 s** with 10 model calls; no deadline stall or minutes-long retry occurred |
 
 The sign-in pop-up captured on the live deployment is at
 `docs/screenshots/phase-6/notifications/login-notification-popup.jpeg`: the

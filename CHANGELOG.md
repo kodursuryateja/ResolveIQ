@@ -6,6 +6,35 @@ semantic versioning for application releases.
 
 ---
 
+## [6.1.5] — 2026-12-14 — Fast failover when a model misses its deadline
+
+### Fixed
+
+- A `504 DEADLINE_EXCEEDED` response is now **terminal for that model within the
+  call**. The client used to retry it three times at the full request deadline
+  before trying the fallback, so one agent node could wait minutes and an
+  investigation looked as if it had hung.
+- A model that misses its deadline is skipped for **120 seconds** process-wide,
+  so the remaining agent nodes go directly to the working fallback instead of
+  re-stalling on the same model.
+
+### Changed
+
+- The per-request deadline default is **30 seconds** (was 60). A healthy model
+  still answers in seconds; a stalled one fails over quickly.
+- The default primary model is **`gemini-3.5-flash-lite`**, with
+  `gemini-3-flash-preview` as the last-resort fallback. The preview model
+  repeatedly returned `504` and exhausts its 20-request daily free-tier quota.
+- Daily-quota `429` handling is unchanged: the provider's retry delay sets the
+  cooldown and short per-minute limits still retry with bounded backoff.
+
+### Tests
+
+- Added deadline regressions: one attempt then fallback, cooldown for later
+  calls, and a fail-fast error when every model stalls.
+
+---
+
 ## [6.1.4] — 2026-12-14 — Personal notifications pop out at sign-in
 
 ### Added

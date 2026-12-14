@@ -19,6 +19,27 @@ recommendation as an executed or verified fix unless the backend can prove it.
 
 ---
 
+## Release 6.1.5 — investigations fail over in seconds, not minutes
+
+Live investigations felt like they had hung because the primary model kept
+missing its deadline. Each agent retried the stalled model three times at the
+full 60-second deadline before falling back, so a single run could spend ten
+minutes waiting on calls that were never going to answer. This patch treats a
+deadline as a terminal answer for that model and moves on immediately.
+
+| Area | Change |
+|---|---|
+| **Fast deadline failover** | A `504`/`DEADLINE_EXCEEDED` response now triggers the fallback at once instead of repeating the full wait. The stalled model is skipped for 120 s, so later agent nodes do not re-stall on it. |
+| **Shorter deadline** | The per-request deadline is 30 s (was 60 s). A healthy model still answers in seconds; a dead one can no longer block a node for a minute per attempt. |
+| **Working default model** | The default primary is `gemini-3.5-flash-lite`, which answered structured prompts in ~2.4 s. `gemini-3-flash-preview` is the last-resort fallback after repeatedly returning `504` and exhausting its 20-request daily free-tier quota. |
+| **Quota behaviour unchanged** | Daily-quota `429`s still cool the model down with the provider's retry delay; short per-minute limits still retry with bounded backoff. |
+
+Verified with **101 backend tests**, **22 frontend tests**, **9 Playwright
+journeys**, a production frontend build and a rebuilt container. Existing users,
+investigations, knowledge and volumes are preserved.
+
+---
+
 ## Release 6.1.4 — personal notifications pop out at sign-in
 
 Each account's inbox now announces itself. The moment a user signs in, their own
@@ -419,8 +440,9 @@ Key values:
 |---|---|
 | `SECRET_KEY` | JWT signing key (must be changed for deployment). |
 | `GEMINI_API_KEY` | Enables Gemini reasoning and embeddings. Empty → labelled deterministic mode. |
-| `LLM_MODEL` / `LLM_FALLBACK_MODEL` | Primary and fallback models (default `gemini-3-flash-preview` / `gemini-3.5-flash-lite`). |
-| `LLM_TIMEOUT_SECONDS` / `LLM_MAX_RETRIES` | Per-call deadline and bounded retries with backoff. |
+| `LLM_MODEL` / `LLM_FALLBACK_MODEL` | Primary and fallback models (default `gemini-3.5-flash-lite` / `gemini-3-flash-preview`). |
+| `LLM_TIMEOUT_SECONDS` / `LLM_MAX_RETRIES` | Per-call deadline (default 30 s) and bounded retries with backoff. |
+| `LLM_TIMEOUT_COOLDOWN_SECONDS` | How long a model that missed its deadline is skipped before it is tried again (default 120 s). |
 | `LLM_MIN_INTERVAL_SECONDS` / `LLM_RATE_LIMIT_INTERVAL_SECONDS` | Optional call spacing; the latter applies automatically after a 429. |
 | `DATABASE_URL` | `sqlite:///...` or `postgresql+psycopg://...`. |
 | `ENABLE_LIVE_NETWORK` | Enables real HTTP probes. |

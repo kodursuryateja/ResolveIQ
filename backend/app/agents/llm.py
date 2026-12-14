@@ -114,6 +114,23 @@ def _is_rate_limited(exc: Exception) -> bool:
     return "429" in text or "resource_exhausted" in text or "quota" in text
 
 
+_DEADLINE_HINTS = ("504", "deadline", "timeout", "timed out")
+
+
+def _is_deadline_error(exc: Exception) -> bool:
+    """True when the provider gave up on its own deadline.
+
+    A 504/``DEADLINE_EXCEEDED`` means the model never answered within the
+    request deadline. Retrying the same model repeats that full wait, which is
+    what made investigations appear to hang; treat it as terminal for this
+    model and fail over to the fallback immediately.
+    """
+    if _is_rate_limited(exc) or isinstance(exc, (ValidationError, LLMInvalidOutput)):
+        return False
+    text = f"{exc.__class__.__name__}: {exc}".lower()
+    return any(hint in text for hint in _DEADLINE_HINTS)
+
+
 def _user_facing(exc: Exception) -> str:
     text = str(exc)
     lowered = text.lower()
@@ -147,14 +164,15 @@ def _model_available(model: str) -> bool:
     return False
 
 
-def _disable_model(model: str, seconds: float, exc: Exception) -> None:
+def _disable_model(model: str, seconds: float, exc: Exception, *, reason: str = "quota") -> None:
     cooldown = min(max(seconds, _COOLDOWN_MIN_SECONDS), _COOLDOWN_MAX_SECONDS)
     until = time.monotonic() + cooldown
     _MODEL_DISABLED_UNTIL[model] = max(until, _MODEL_DISABLED_UNTIL.get(model, 0.0))
     logger.warning(
-        "skipping %s for %.0fs after a quota response: %s",
+        "skipping %s for %.0fs after a terminal %s response: %s",
         model,
         cooldown,
+        reason,
         _user_facing(exc),
     )
 
@@ -295,7 +313,7 @@ class LLMClient:
             )
         if len(candidates) != len(models):
             logger.warning(
-                "using %s; skipping model(s) still under a quota cooldown",
+                "using %s; skipping model(s) still under a cooldown",
                 ", ".join(candidates),
             )
 
@@ -357,6 +375,16 @@ class LLMClient:
                             _disable_model(model_name, cooldown, exc)
                             break
                         self._note_rate_limit()
+                    elif _is_deadline_error(exc):
+                        # The model never answered within the deadline. Retrying
+                        # repeats the full wait, so cool it down and fail over.
+                        _disable_model(
+                            model_name,
+                            settings.llm_timeout_cooldown_seconds,
+                            exc,
+                            reason="deadline",
+                        )
+                        break
                     if not _is_retryable(exc) or attempt == attempts:
                         break
                     # Provider "high demand" 503s can last several seconds;

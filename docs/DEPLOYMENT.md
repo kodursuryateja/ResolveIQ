@@ -35,9 +35,11 @@ file is git-ignored.
 | `SECRET_KEY` | `change-me-before-deploying` | **Must** be replaced |
 | `DATABASE_URL` | Compose sets PostgreSQL | SQLAlchemy URL |
 | `GEMINI_API_KEY` | empty | Empty -> labelled deterministic mode |
-| `LLM_MODEL` | `gemini-3.5-flash` | Primary model |
-| `LLM_FALLBACK_MODEL` | `gemini-3.5-flash-lite` | Used on primary errors |
+| `LLM_MODEL` | `gemini-3.5-flash-lite` | Primary model |
+| `LLM_FALLBACK_MODEL` | `gemini-3-flash-preview` | Used on primary errors |
 | `LLM_EMBEDDING_MODEL` | `gemini-embedding-001` | Knowledge embeddings |
+| `LLM_TIMEOUT_SECONDS` | `30` | Per-call deadline; stalled models fail over |
+| `LLM_TIMEOUT_COOLDOWN_SECONDS` | `120` | Skip a model that missed its deadline |
 | `ALLOW_DETERMINISTIC_FALLBACK` | `true` | Fallback is always labelled |
 | `ENABLE_LIVE_NETWORK` | `true` | Disable for offline drills |
 | `ALLOWLISTED_HOSTS` | `httpbin.org,api.github.com,status.github.com,example.com` | SSRF allowlist |
@@ -79,18 +81,23 @@ curl http://127.0.0.1:8002/api/ready
 Expected health shape:
 
 ```json
-{"status":"ok","version":"6.1.4","database":"ok","llm_configured":true,
+{"status":"ok","version":"6.1.5","database":"ok","llm_configured":true,
  "knowledge_backend":"chroma","active_workflows":0,"max_concurrent_workflows":4}
 ```
 
-### Model quota cooldown
+### Model cooldowns: quota and deadlines
 
 When the provider reports an exhausted **daily** quota (or a retry hint longer
 than `LLM_RETRY_MAX_SLEEP_SECONDS`), the client marks that model unavailable for
 a bounded cooldown and immediately uses `LLM_FALLBACK_MODEL`. This keeps an
 investigation from spending a minute per agent on retries that cannot succeed.
-Short per-minute rate limits still use bounded backoff. Cooldowns are
-process-local and clear automatically; restart the API to clear them early.
+Short per-minute rate limits still use bounded backoff.
+
+A `504 DEADLINE_EXCEEDED` (or a client timeout) is also terminal for that model
+within the call: the fallback is tried immediately instead of repeating the full
+`LLM_TIMEOUT_SECONDS` wait, and the model is skipped for
+`LLM_TIMEOUT_COOLDOWN_SECONDS`. Cooldowns are process-local and clear
+automatically; restart the API to clear them early.
 
 ### In-app assistant
 

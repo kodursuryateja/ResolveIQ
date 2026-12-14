@@ -52,15 +52,21 @@ class Settings(BaseSettings):
 
     # ---- LLM (Google Gemini) ----
     gemini_api_key: str = ""
-    # gemini-3.5-flash spends a long time on internal reasoning and can exceed
-    # the request deadline before emitting any text; the 3 Flash preview answers
-    # structured workflow prompts in seconds, with the lite model as fallback.
-    llm_model: str = "gemini-3-flash-preview"
-    llm_fallback_model: str = "gemini-3.5-flash-lite"
+    # The lite model answers structured workflow prompts in a few seconds. The
+    # 3 Flash preview repeatedly returned 504 DEADLINE_EXCEEDED (and exhausts a
+    # 20-request/day free-tier quota), so it is only a last-resort fallback.
+    llm_model: str = "gemini-3.5-flash-lite"
+    llm_fallback_model: str = "gemini-3-flash-preview"
     llm_embedding_model: str = "gemini-embedding-001"
     llm_temperature: float = 0.2
     llm_max_output_tokens: int = 4096
-    llm_timeout_seconds: float = 60.0
+    # A 60s deadline lets one stalled model call block an agent node for a full
+    # minute; with three retries that is minutes per node. The working fallback
+    # answers in seconds, so fail over fast instead of waiting out the deadline.
+    llm_timeout_seconds: float = 30.0
+    # Once a model stalls on its deadline it is skipped for this long so the
+    # remaining agent nodes go straight to the fallback instead of re-stalling.
+    llm_timeout_cooldown_seconds: float = 120.0
     llm_max_retries: int = 2
     # Free-tier projects allow ~15 generate requests per minute.  The client
     # spaces calls only when configured to, or after the provider returns 429.

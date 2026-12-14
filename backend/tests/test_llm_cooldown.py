@@ -37,6 +37,10 @@ class _Models:
         if behaviour == "short-rate-limit":
             self.owner.behaviour[model] = "ok"
             raise RuntimeError("429 RESOURCE_EXHAUSTED. Please retry in 2s.")
+        if behaviour == "deadline":
+            raise RuntimeError(
+                "504 DEADLINE_EXCEEDED. Deadline expired before operation could complete."
+            )
         return SimpleNamespace(parsed=_Out(value="ok"), usage_metadata=None)
 
 
@@ -106,4 +110,41 @@ def test_all_models_blocked_fails_fast(client):
         llm.generate_json(system="s", prompt="p", schema=_Out)
 
     # Both models were tried exactly once, with no repeated retries/sleeps.
+    assert fake.calls == ["primary-model", "fallback-model"]
+
+
+def test_deadline_fails_over_without_repeating_the_wait(client):
+    fake = client({"primary-model": "deadline"})
+    llm = LLMClient(model="primary-model")
+    llm.api_key = "test-key"
+
+    result = llm.generate_json(system="s", prompt="p", schema=_Out)
+
+    assert result.value == "ok"
+    # A stalled model must not be retried at the full deadline: one attempt on
+    # the primary, then the fallback.
+    assert fake.calls == ["primary-model", "fallback-model"]
+
+
+def test_deadline_cools_the_model_for_following_calls(client):
+    fake = client({"primary-model": "deadline"})
+    llm = LLMClient(model="primary-model")
+    llm.api_key = "test-key"
+
+    first = llm.generate_json(system="s", prompt="p", schema=_Out)
+    second = llm.generate_json(system="s", prompt="p", schema=_Out)
+
+    assert first.value == second.value == "ok"
+    # Later agent nodes skip the model that already missed its deadline.
+    assert fake.calls == ["primary-model", "fallback-model", "fallback-model"]
+
+
+def test_all_models_stalling_fails_fast(client):
+    fake = client({"primary-model": "deadline", "fallback-model": "deadline"})
+    llm = LLMClient(model="primary-model")
+    llm.api_key = "test-key"
+
+    with pytest.raises(llm_module.LLMUnavailable):
+        llm.generate_json(system="s", prompt="p", schema=_Out)
+
     assert fake.calls == ["primary-model", "fallback-model"]
