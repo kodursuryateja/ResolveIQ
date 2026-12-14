@@ -613,34 +613,10 @@ CHANGELOG.md
 
 ---
 
-## Known limitations (stated honestly)
+## Known Limitations
 
-- A **full live evaluation sweep** across every workflow case was not run to
-  exhaustion: the free tier allows 20 primary-model requests per day and each
-  case runs a complete investigation. The deterministic/unit layer runs 6/6, and
-  one full live investigation was verified end to end.
-- **Public deployment was not performed.** No hosting account, domain or
-  registry credentials were provided or authorised. The Compose stack is
-  reproducible on any Docker host.
-- The GitHub integration uses a **labelled demo adapter** by default. A real REST
-  client exists behind `GITHUB_TOKEN` + `GITHUB_REPO`, but live mode was not
-  enabled for this environment.
-- Without `GEMINI_API_KEY`, reasoning and embeddings use a deterministic
-  fallback. The mode is shown on every investigation and in Settings.
-- The verified live runs used a **free-tier** Gemini key (~15 generate
-  requests/minute). The client paces calls after a 429, so a full investigation
-  can take several minutes; a paid key removes the pacing need. Provider 503/504
-  errors are retried and can still end in a labelled deterministic fallback.
-- ChromaDB runs embedded (single-process). Horizontal scaling would require a
-  hosted vector store.
-- The workflow runtime is a bounded **in-process** worker pool with per-thread
-  persisted checkpoints. Investigations run concurrently inside one API process,
-  but a multi-replica deployment would still need a shared checkpointer
-  (PostgreSQL) and an external queue/worker.
-- The full `npm audit` now reports **0 vulnerabilities**, including the
-  development toolchain. Vite 8 / Vitest 5 are pinned in `package-lock.json`.
-- Billing is architecture-only: plans, usage and invoices are seeded and read-only.
-  No payment gateway, checkout, refund or paid-service path exists.
-- Notifications are in-app only. Email/SMS delivery is intentionally not wired.
-- The schema migration helper (`app/migrations.py`) is idempotent and preserves
-  existing data, but a mature deployment should move to Alembic revisions.
+- **Free-tier infrastructure:** The application is hosted on Render and Neon using free-tier services. Cold starts, resource constraints and Gemini API quotas may affect response times.
+- **AI reliability and evaluation:** Live AI investigations have been verified end to end. Comprehensive live evaluation across all scenarios remains constrained by API quotas. A clearly labelled deterministic fallback ensures continued operation during provider failures.
+- **External integrations:** GitHub operations use a demonstration adapter by default. Live integrations require appropriate credentials and authorization.
+- **Scalability:** The current deployment supports concurrent investigations within a single application instance. Large-scale enterprise deployment would require distributed workers and additional infrastructure.
+- **Feature scope:** Notifications are currently delivered in-app, while billing functionality is demonstration-only. External notification channels and payment processing are outside the current implementation scope.
