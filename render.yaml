@@ -92,10 +92,6 @@ services:
         value: "true"
       - key: ALLOWLISTED_HOSTS
         value: httpbin.org,api.github.com,status.github.com,example.com,www.google.com
-      - key: GITHUB_TOKEN
-        value: ""
-      - key: GITHUB_REPO
-        value: ""
 
       # ---- free-tier safeguards ----
       # Two concurrent investigations fit the 0.1 CPU / 512 MB instance.
